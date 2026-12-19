@@ -564,7 +564,7 @@ if __name__ == "__main__":
         news = {}
         try:
             if DAY in TOPICS and now.hour < 12 and not os.environ.get("EVENING"):
-                WAIT = "خبر المساء يظهر هنا بعد السادسة والربع تقريباً."
+                WAIT = "خبر اليوم يظهر هنا بعد الثانية عشرة والربع ظهراً تقريباً."
             elif v := evening():
                 news = v
                 extra.insert(3, ("8:00 م", "موضوع المساء", v["topic"], v["title"], v["text"], v["source"], "المصدر: " + v["source"]))
