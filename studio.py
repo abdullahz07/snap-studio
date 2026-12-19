@@ -488,7 +488,7 @@ def weather():
 
 # ---------- صفحة الجوال ----------
 def site(items, errors):
-    def sec(t, f, when, data):
+    def sec(n, t, f, when, data):
         edit = ""
         if data:
             edit = f'<a href="edit.html#d={urllib.parse.quote(json.dumps({k: data.get(k, "") for k in ("id", "day", "topic", "title", "text", "source", "foot")}, ensure_ascii=False))}">تعديل</a>'
@@ -497,24 +497,33 @@ def site(items, errors):
             note += f'<p class="e">{html.escape(data["warn"])}</p>'
         if data and data.get("link", "").startswith("https://"):
             note += f'<p class="n">راجع الخبر قبل النشر: <a class="t" href="{html.escape(data["link"])}">{html.escape(data["original"])}</a></p>'
-        return (f'<section><h2><span>{html.escape(t)}</span><small>{when}</small></h2><img src="{f}?v={today}" alt="{html.escape(t)}">'
+        return (f'<section id="c{n}" role="tabpanel"><h2><span>{html.escape(t)}</span><small>{when}</small></h2><img src="{f}?v={today}" alt="{html.escape(t)}">'
                 f'<div class="row"><button data-f="{f}">مشاركة</button>{edit}</div>{note}</section>')
-    cards = "".join(sec(*i) for i in items)
+    cards = "".join(sec(n, *i) for n, i in enumerate(items))
+    tabs = "".join(f'<button type="button" role="tab" aria-controls="c{n}">{html.escape(i[0])}</button>' for n, i in enumerate(items))
     wait = f"<p class=n>{html.escape(WAIT)}</p>" if WAIT else ""
     morning = json.dumps([f for _, f, _, data in items if not data])
     err = "".join(f"<p class=e>لم تُجهز بطاقة {t} اليوم: {html.escape(str(e))}</p>" for t, e in errors)
     return f"""<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
 <title>بطاقات اليوم</title><style>body{{margin:0;background:{dark(BG, .5)};color:#fff;font-family:system-ui,Tahoma,sans-serif;padding:24px 16px 60px;max-width:520px;margin:auto}}
-h1{{font-size:24px;margin:0 0 4px}}h2{{font-size:18px;margin:34px 0 10px;display:flex;justify-content:space-between;align-items:baseline}}small{{font-weight:400;font-size:15px;opacity:.85}}
-img{{width:100%;display:block;border-radius:14px}}p{{margin:0;opacity:.85}}.e{{background:#7a1f1f;opacity:1;padding:12px;border-radius:10px;margin-top:16px}}.row{{display:flex;gap:10px;margin-top:10px}}
+h1{{font-size:24px;margin:0 0 4px}}h2{{font-size:18px;margin:12px 0 10px;display:flex;justify-content:space-between;align-items:baseline}}small{{font-weight:400;font-size:15px;opacity:.85}}
+img{{display:block;margin:auto;max-width:100%;max-height:max(380px,calc(100dvh - 290px));border-radius:12px}}
+nav{{position:sticky;top:0;z-index:2;display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin:14px -16px 0;padding:8px 16px;background:{dark(BG, .5)}}}nav::-webkit-scrollbar{{display:none}}
+nav button{{flex:none;width:auto;padding:9px 14px;min-height:44px;font-size:16px;font-weight:500;border:0;background:rgba(255,255,255,.14);color:#fff}}nav button[aria-selected=true]{{background:#fff;color:{dark(BG, .46)};font-weight:700}}[hidden]{{display:none!important}}p{{margin:0;opacity:.85}}.e{{background:#7a1f1f;opacity:1;padding:12px;border-radius:10px;margin-top:16px}}.row{{display:flex;gap:10px;margin-top:10px}}
 button,a{{flex:1;box-sizing:border-box;text-align:center;text-decoration:none;padding:15px;border:2px solid #fff;border-radius:12px;background:#fff;color:{dark(BG, .46)};font:700 18px system-ui,Tahoma}}
 a{{background:none;color:#fff}}.n{{margin-top:12px;font-size:15px;line-height:1.7}}a.t{{display:inline;padding:0;border:0;font:inherit;font-weight:700;text-decoration:underline}}button.all{{width:100%;background:{BG};border-color:{BG};color:#fff;margin-top:18px}}</style>
-<h1>بطاقات {DAYS[DAY]}</h1><p>{today:%Y/%m/%d}، صفحة المصحف {PAGE}</p>{wait}{err}<button class="all">مشاركة بطاقات الصباح</button>{cards}
+<h1>بطاقات {DAYS[DAY]}</h1><p>{today:%Y/%m/%d}، صفحة المصحف {PAGE}</p>{wait}{err}<nav role="tablist" aria-label="البطاقات">{tabs}</nav>{cards}<button class="all">مشاركة بطاقات الصباح</button>
 <script>const b=[...document.querySelectorAll("[data-f]")],F={{}};
 b.forEach(x=>fetch(x.dataset.f+"?v={today}").then(r=>r.blob()).then(k=>F[x.dataset.f]=new File([k],x.dataset.f,{{type:"image/png"}})));
 async function go(n){{const files=n.map(k=>F[k]).filter(Boolean);if(files.length<n.length)return alert("انتظر ثانية حتى تكتمل الصور");
 if(navigator.canShare&&navigator.canShare({{files}}))try{{await navigator.share({{files}})}}catch(e){{}}else alert("اضغط مطولاً على الصورة واحفظها")}}
-b.forEach(x=>x.onclick=()=>go([x.dataset.f]));document.querySelector(".all").onclick=()=>go({morning});</script></html>"""
+b.forEach(x=>x.onclick=()=>go([x.dataset.f]));document.querySelector(".all").onclick=()=>go({morning});
+// لسان لكل بطاقة، ويتذكر آخر بطاقة فتحتها اليوم حتى بعد الرجوع من التعديل
+const T=[...document.querySelectorAll("nav button")],S=[...document.querySelectorAll("section")],K="card-{today}";
+function show(i){{T.forEach((t,n)=>{{t.setAttribute("aria-selected",n===i);t.tabIndex=n===i?0:-1;S[n].hidden=n!==i}});
+const t=T[i],n=t.parentNode;n.scrollTo({{left:t.offsetLeft-(n.clientWidth-t.offsetWidth)/2}});try{{sessionStorage.setItem(K,i)}}catch(e){{}}}}
+T.forEach((t,i)=>{{t.onclick=()=>show(i);t.onkeydown=e=>{{const d=e.key==="ArrowLeft"?1:e.key==="ArrowRight"?-1:0;if(d){{const n=(i+d+T.length)%T.length;show(n);T[n].focus()}}}}}});
+let at=0;try{{at=+sessionStorage.getItem(K)||0}}catch(e){{}}if(T.length)show(T[at]?at:0);</script></html>"""
 
 
 WAIT = ""
