@@ -1,0 +1,408 @@
+# استديو الصباح: يصنع بطاقات المصحف والتفسير والحديث والطقس كل يوم
+import base64, datetime as dt, html, json, os, pathlib, re, time, urllib.request, zoneinfo
+import cv2, numpy as np
+from playwright.sync_api import sync_playwright
+
+# ---------- إعدادات يمكنك تغييرها ----------
+CITY, LAT, LON = "الدوادمي", 24.507, 44.392
+FIRST_PAGE = 1                                  # أول صفحة من المصحف
+NAME = ("عبدالله", "الزهراني")                   # اسمك في الختم
+COLORS = ["#5579A0", "#4D7E72", "#A16654", "#427E88", "#8E7246", "#7C6EA5", "#9D647C"]  # من الأحد إلى السبت
+
+# ---------- المصادر (مثبتة على نسخة محددة حتى لا يتغير النص) ----------
+RAW = "https://raw.githubusercontent.com/"
+PAGES = RAW + "batoulapps/quran-svg/78d97544bfdc57e9f04bc97ace3f857ed972d772/svg/%03d.svg"
+QFONT = RAW + "mustafa0x/qpc-fonts/f93bf5f3/mushaf-woff2/QCF_P%03d.woff2"
+QMAP = RAW + "mustafa0x/qpc-fonts/f93bf5f3/mushaf.txt"
+TAFSIR = RAW + "spa5k/tafsir_api/311a038bf532fa84566ca1bb2cdbeb210da3d5ed/tafsir/ar-tafsir-muyassar/%d/%d.json"
+DAYS = ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"]
+HERE = pathlib.Path(__file__).parent
+OUT = HERE / "site"
+NM = HERE / "node_modules"
+
+now = dt.datetime.now(zoneinfo.ZoneInfo("Asia/Riyadh"))
+today = dt.date.fromisoformat(os.environ["TODAY"]) if os.environ.get("TODAY") else now.date()
+START = os.environ.get("START") or str(today)    # يوم إنشاء المستودع هو اليوم الأول
+start = dt.datetime.fromisoformat(START).astimezone(now.tzinfo).date() if "T" in START else dt.date.fromisoformat(START)
+N = max(0, (today - start).days)
+DAY = (today.weekday() + 1) % 7
+BG = COLORS[DAY]
+
+
+def get(url, tries=4):
+    for i in range(tries):
+        try:
+            return urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "studio"}), timeout=40).read()
+        except Exception:
+            if i == tries - 1:
+                raise
+            time.sleep(5 * (i + 1))
+
+
+b64 = lambda data: base64.b64encode(data).decode()
+rgb = lambda h: [int(h[i:i + 2], 16) for i in (1, 3, 5)]
+hexc = lambda c: "#%02X%02X%02X" % tuple(int(v) for v in c)
+dark = lambda h, k: hexc(v * k for v in rgb(h))
+light = lambda h, k: hexc(v + (255 - v) * k for v in rgb(h))
+
+# ---------- أدوات الرسم ----------
+pg = lambda f, *p: f'<polygon fill="{f}" points="{" ".join(f"{x:.0f},{y:.0f}" for x, y in p)}"/>'
+rc = lambda f, x, y, w, h, r=0: f'<rect fill="{f}" x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h:.1f}" rx="{r}"/>'
+pa = lambda f, d: f'<path fill="{f}" d="{d}"/>'
+tri = lambda f, x, y, w, h, down=False: pg(f, (x, y), (x + w, y), (x + w / 2, y + h)) if down else pg(f, (x, y + h), (x + w, y + h), (x + w / 2, y))
+dia = lambda f, x, y, w, h: pg(f, (x, y - h / 2), (x + w / 2, y), (x, y + h / 2), (x - w / 2, y))
+
+
+def merlon(f, x, w, b, h):
+    q, s = w / 6, h / 3
+    return pg(f, (x, b + 1), (x, b - s), (x + q, b - s), (x + q, b - 2 * s), (x + 2 * q, b - 2 * s), (x + 2 * q, b - h), (x + w - 2 * q, b - h),
+              (x + w - 2 * q, b - 2 * s), (x + w - q, b - 2 * s), (x + w - q, b - s), (x + w, b - s), (x + w, b + 1))
+
+
+# ---------- رموز المناطق ----------
+def najd():
+    c, d, l = "#C98E57", "#7B4A28", "#E9C79A"
+    g = "".join(merlon(c, 18 + j * 50, 44, 86, 46) for j in range(3)) + rc(c, 18, 85, 144, 77) + rc(l, 18, 88, 144, 6)
+    g += "".join(tri(d, x, y, 15, 14) for x, y in ((24, 102), (44, 102), (121, 102), (141, 102), (34, 122), (131, 122)))
+    return g + rc(d, 68, 108, 44, 54) + rc("#A85A32", 73, 113, 34, 49) + "".join(dia("#F2C14E", 82 + (j % 2) * 16, 124 + (j // 2) * 18, 11, 13) for j in range(4))
+
+
+def qatt():
+    r, y, g_, b, k = "#C8321F", "#F4B41A", "#1E8A5B", "#1F5FAE", "#17130F"
+    g = rc(k, 18, 18, 144, 144) + "".join(tri([y, g_, b][j % 3], 20 + j * 23.6, 22, 21, 20) for j in range(6)) + rc("#fff", 18, 46, 144, 4)
+    for j in range(3):
+        x = 42 + j * 48
+        g += dia([r, b, r][j], x, 88, 46, 66) + dia("#fff", x, 88, 30, 42) + dia([y, g_, y][j], x, 88, 20, 28)
+    return g + rc("#fff", 18, 125, 144, 4) + "".join(tri([g_, r, y][j % 3], 20 + j * 23.6, 134, 21, 24) for j in range(6))
+
+
+def baha():
+    s, l, d = "#8C8279", "#AAA096", "#665D55"
+    g = pg(s, (48, 162), (60, 46), (120, 46), (132, 162)) + "".join(rc(s, 60 + j * 17.2, 32, 9, 16) for j in range(4))
+    for row in range(7):
+        y = 74 + row * 12.4
+        e = 12 * (1 - (y - 46) / 116)
+        for c in range(5 + (row > 3)):
+            x = 50 + e + c * 14 + (row % 2) * 5
+            if x + 11 < 131 - e:
+                g += rc([l, d, l, "#9B9188"][(row * 2 + c) % 4], x, y, 11, 8, 2)
+    return (g + rc("#fff", 59, 52, 62, 4) + "".join(tri("#fff", 60 + j * 10.2, 59, 9, 9) for j in range(6))
+            + rc("#3B302A", 83, 84, 14, 22) + rc("#fff", 80, 80, 20, 4) + rc("#3B302A", 81, 138, 18, 24))
+
+
+def hijaz():
+    w, d, l = "#8A5A34", "#57351D", "#C79A63"
+    g = rc(w, 30, 30, 120, 118) + rc(d, 24, 24, 132, 9) + rc(d, 24, 146, 132, 9) + pg(d, (40, 155), (140, 155), (122, 164), (58, 164))
+    for j in range(3):
+        x = 37 + j * 37
+        g += f'<clipPath id="hz{j}"><path d="M{x} 100V62a16 18 0 0 1 32 0V100z"/></clipPath><g clip-path="url(#hz{j})">' + rc("#3F8C86", x, 40, 32, 62)
+        g += "".join(f'<path stroke="{l}" stroke-width="2.6" d="M{x - 40 + n * 8} 40l64 64M{x + n * 8} 40l-64 64"/>' for n in range(14)) + "</g>"
+        g += rc(d, x, 108, 32, 30) + rc(l, x + 3, 111, 26, 24) + dia(d, x + 16, 123, 14, 16)
+    return g
+
+
+def dallah():
+    g_, d, l, k = "#D2A03A", "#A87420", "#F0CE7C", "#7A5215"
+    g = f'<path fill="none" stroke="{d}" stroke-width="10" stroke-linecap="round" d="M120 70Q158 62 154 98Q150 128 128 128"/>'
+    g += pa(d, "M80 82Q56 80 44 52Q38 42 20 44Q34 24 54 38Q66 48 78 60z")
+    g += pa(g_, "M64 154Q44 130 66 106Q80 92 79 78H111Q110 92 124 106Q146 130 126 154z") + pa(l, "M72 146Q58 128 74 110Q84 100 86 88H92Q90 104 82 114Q70 130 82 146z")
+    g += pa(g_, "M66 58H124Q112 68 111 82H79Q78 68 66 58z") + pa(d, "M70 58Q76 38 95 33Q114 38 120 58z") + pa(l, "M80 55Q84 42 94 37Q88 46 88 55z")
+    g += rc(g_, 92, 22, 6, 13) + f'<circle cx="95" cy="20" r="5.5" fill="{l}"/>' + rc(k, 64, 56, 62, 4.5) + rc(k, 77, 80, 36, 4.5) + rc(k, 66, 152, 58, 10, 3)
+    g += "".join(dia(k, x, 128, 8, 11) for x in (84, 98, 112))
+    for x, y, a in ((24, 152, -28), (43, 155, 18), (34, 138, 40), (146, 154, -15), (160, 146, 35)):
+        g += (f'<g transform="translate({x} {y}) rotate({a})"><ellipse rx="10" ry="7" fill="#6B3F1D"/>'
+              '<path d="M-9 0Q-3 -4 0 0T9 0" fill="none" stroke="#C79A6B" stroke-width="2"/></g>')
+    return g
+
+
+def palm():
+    a, b = "#2F7D3B", "#3C9A4A"
+    g = pg("#8B5E34", (83, 162), (99, 162), (95, 78), (86, 78)) + "".join(rc("#6B4423", 85 - j * .4, 88 + j * 13, 11 + j * .6, 4) for j in range(6))
+    for dx, dy, c in ((-72, 22, a), (72, 22, a), (-66, -18, b), (66, -18, b), (-34, -52, a), (34, -52, a)):
+        g += pa(c, f"M90 80Q{90 + dx * .5} {50 + dy} {90 + dx} {92 + dy}Q{90 + dx * .45} {82 + dy} 90 80z")
+    return g + pa(b, "M90 80Q78 42 90 18Q102 42 90 80z") + "".join(f'<circle cx="{x}" cy="{y}" r="5" fill="#C9782B"/>' for x, y in ((78, 90), (84, 97), (102, 90), (97, 97)))
+
+
+def hegra():
+    f, l, d = "#D4935A", "#EBB883", "#5F3316"
+    g = pa("#B9703A", "M12 162V92Q20 40 62 22Q96 10 128 28Q164 50 168 96V162z") + rc(f, 42, 56, 96, 106)
+    for j in range(4):
+        g += rc(l, 42, 49 + j * 7, 40 - j * 9, 7.5) + rc(l, 98 + j * 9, 49 + j * 7, 40 - j * 9, 7.5)
+    return (g + rc(l, 38, 79, 104, 6) + rc(d, 42, 85, 96, 3) + rc(l, 42, 94, 10, 68) + rc(l, 128, 94, 10, 68)
+            + pg(l, (66, 118), (114, 118), (90, 102)) + rc(l, 68, 118, 44, 44) + rc(d, 75, 124, 30, 38))
+
+
+def sadu():
+    r, w, o = "#B81E2C", "#FFF4E3", "#E0862B"
+    px = lambda x, y, c, n: rc(c, 18 + x * 6, 18 + y * 6, n * 6 + .25, 6.25)
+    g = rc("#1B1416", 18, 18, 144, 144) + "".join(px(0, y, r, 24) for y in (0, 1, 22, 23))
+    for y0, up in ((3, 1), (17, 0)):
+        for i in range(4):
+            n = 2 * (i if up else 3 - i)
+            g += "".join(px(j * 8 + 3 - n / 2, y0 + i, w, n + 2) for j in range(3))
+    g += px(0, 8, o, 24) + px(0, 15, o, 24)
+    for j in range(4):
+        g += "".join(px(j * 6 + 3 - n / 2, 9 + i, r, n) for i, n in enumerate((2, 4, 6, 6, 4, 2))) + px(j * 6 + 2, 11, w, 2) + px(j * 6 + 2, 12, w, 2)
+    return g
+
+
+# من اليسار إلى اليمين، مع الحدود الظاهرة لكل رمز
+ICONS = [(sadu, 18, 162), (hegra, 12, 168), (palm, 18, 162), (dallah, 14, 170), (hijaz, 24, 156), (baha, 48, 132), (qatt, 18, 162), (najd, 18, 162)]
+
+
+def strip(y):
+    w, n, h, H = 30, 36, 15, 165
+    top, bot = [], []
+    for k in range(n):
+        top += [(k * w, y + h), (k * w + w / 2, y)]
+        bot += [(k * w, y + H - h), (k * w + w / 2, y + H)]
+    pts = [(-40, y + h)] + top + [(1080, y + h), (1120, y + h), (1120, y + H - h), (1080, y + H - h)] + bot[::-1] + [(-40, y + H - h)]
+    side, mid = light(BG, .66), light(dark(BG, .66), .66)
+    g = '<linearGradient id="seam" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="1080" y2="0">'
+    g += "".join(f'<stop offset="{p / 1080:.5f}" stop-color="{c}"/>' for p, c in ((0, side), (60, side), (60, mid), (1020, mid), (1020, side), (1080, side)))
+    g += '</linearGradient><filter id="lift" x="-5%" y="-30%" width="110%" height="170%"><feDropShadow dx="0" dy="9" stdDeviation="10" flood-color="#000" flood-opacity=".38"/></filter>'
+    g += '<g filter="url(#lift)">' + pg("url(#seam)", *pts) + "</g>"
+    g += "".join(dia(BG, k * w + 15, y + 17, 9, 11) + dia(BG, k * w + 15, y + H - 17, 9, 11) for k in range(n))
+    g += rc(BG, 0, y + 27, 1080, 2.5) + rc(BG, 0, y + H - 29.5, 1080, 2.5)
+    k = 127 * 6 / 7 / 172
+    gap = (904 - sum((b - a) * k for _, a, b in ICONS)) / 7
+    x = 88
+    for f, a, b in ICONS:
+        g += f'<g transform="translate({x - a * k:.2f} {y + 82.5 - 90 * k:.2f}) scale({k:.4f})">{f()}</g>'
+        x += (b - a) * k + gap
+    return g
+
+
+# ---------- الخطوط ----------
+def face(name, weight, data, rng=""):
+    return f"@font-face{{font-family:{name};font-weight:{weight};src:url(data:font/woff2;base64,{b64(data)}){rng}}}"
+
+
+def fonts():
+    s, p = "", NM / "@fontsource/alexandria/files"
+    for w in (400, 500, 700, 800):
+        s += face("Alx", w, (p / f"alexandria-arabic-{w}-normal.woff2").read_bytes(), ";unicode-range:U+0600-06FF,U+200C-200F,U+FB50-FEFF")
+        s += face("Alx", w, (p / f"alexandria-latin-{w}-normal.woff2").read_bytes(), ";unicode-range:U+0000-00FF,U+2000-206F")
+    return s + face("Am", 700, (NM / "@fontsource/amiri/files/amiri-arabic-700-normal.woff2").read_bytes())
+
+
+CSS = """*{margin:0;box-sizing:border-box}body{width:1080px;height:1920px;position:relative;overflow:hidden;direction:rtl;font-family:Alx;color:#fff}
+svg{position:absolute;inset:0}h1{font-weight:800;line-height:1.36;text-wrap:balance}p{font-family:Alx,Am;font-size:43px;line-height:1.7;text-wrap:balance}
+.hd{position:absolute;top:176px;left:0;right:0;height:84px;padding:0 112px;display:flex;justify-content:space-between;align-items:center;font-size:30px;font-weight:800}
+.wk{zoom:.8;display:flex;gap:6px}.wk i{font-style:normal;width:50px;height:50px;border-radius:50%;display:grid;place-items:center;font-size:28px;font-weight:700;opacity:.78;line-height:1}
+.tt{position:absolute;top:322px;right:112px;width:856px;font-size:30px;line-height:1.5}
+.box{position:absolute;zoom:.8;top:500px;left:375px;width:600px;height:1150px;display:flex;flex-direction:column;justify-content:center;text-align:center}
+.box p{line-height:1.78}.box div{text-wrap:balance}.bar{width:120px;height:4px;background:#fff;opacity:.55;margin:38px auto 0}
+.ay{font-family:QP;line-height:1.62;width:1080px;margin:0 -240px}.ay span{display:inline-block}.hd8{font-family:Am;font-weight:700;line-height:1.62;width:1000px;margin:22px -200px 0}"""
+BAR = '<div class="bar"></div>'
+P = lambda t, fs, mt=0, w=400: f'<p style="font-size:{fs}px;margin-top:{mt}px;font-weight:{w}">{html.escape(t)}</p>'
+
+
+def doc(topic, body, seal, y=1607, extra=""):
+    side, mid, deep = light(BG, .66), light(dark(BG, .66), .66), dark(BG, .46)
+    week = "".join(f'<i{f" style=background:{deep};opacity:1" if i == DAY else ""}>{c}</i>' for i, c in enumerate("حنثرخجس"))
+    sx, sy, sw = seal
+    return (f'<!doctype html><html lang="ar"><meta charset="utf-8"><style>{FONTS}{extra}{CSS}</style><body style="background:{BG}">'
+            f'<div style="position:absolute;inset:60px;border-radius:30px;background:rgba(0,0,0,.34)"></div><svg viewBox="0 0 1080 1920">{strip(y)}</svg>'
+            f'<img src="{SEAL}" style="position:absolute;left:{sx}px;top:{sy}px;width:{sw}px">{body}'
+            f'<div class="hd" style="background:linear-gradient(90deg,{side} 0 60px,{mid} 60px 1020px,{side} 1020px)"><span>{DAYS[DAY]}، {topic}</span><div class="wk">{week}</div></div>'
+            f'<svg viewBox="0 0 1080 1920">{rc(BG, 0, 184, 1080, 2.5)}{rc(BG, 0, 249.5, 1080, 2.5)}</svg></body></html>')
+
+
+def card(topic, title, inner, extra=""):
+    return doc(topic, f'<h1 class="tt">{title}</h1><div class="box">{inner}</div>', (100, 1356, 176), extra=extra)
+
+
+# ---------- الختم الشمعي ----------
+def make_seal(page):
+    page.set_content(f'<style>{FONTS}*{{margin:0}}body{{background:#000}}</style><svg width="1000" height="1000" viewBox="0 0 200 200" style="position:absolute;left:0;top:0">'
+                     f'<g font-family="Alx" font-weight="800" font-size="26" fill="#fff" text-anchor="middle" direction="rtl"><text x="100" y="97">{NAME[0]}</text><text x="100" y="126">{NAME[1]}</text></g></svg>')
+    page.evaluate("document.fonts.ready")
+    page.wait_for_timeout(250)
+    shot = cv2.imdecode(np.frombuffer(page.screenshot(), np.uint8), cv2.IMREAD_GRAYSCALE)
+    txt = shot[:1000, :1000].astype(np.float32) / 255
+    blur = lambda a, s: cv2.GaussianBlur(a, (0, 0), s)
+    y, x = np.mgrid[0:1000, 0:1000].astype(np.float32) - 500
+    r, th = np.hypot(x, y), np.arctan2(y, x)
+    rnd = np.random.default_rng(4)
+    edge = np.full_like(r, 418)
+    for k, a in ((2, 11), (3, 13), (5, 10), (7, 7), (11, 3)):
+        edge += a * rnd.uniform(.6, 1.2) * np.sin(k * th + rnd.uniform(0, 6.28))
+    d = edge - r
+    mask = np.clip(d / 2 + .5, 0, 1)
+    press = 1 / (1 + np.exp((r - 338) / 7))
+    h = 60 * np.sqrt(np.clip(1 - (1 - np.clip(d / 75, 0, 1)) ** 2, 0, 1)) * (1 - press) + 26 * press
+    h += 11 * np.exp(-((r - 306) / 6) ** 2) + 17 * blur(txt, 2.6)
+    h += blur(rnd.normal(0, 1, (1000, 1000)).astype(np.float32), 26) * 38 * (1 - press * .6)
+    h = blur(h.astype(np.float32), 1.6)
+    gx, gy = cv2.Sobel(h, cv2.CV_32F, 1, 0, ksize=3) / 8, cv2.Sobel(h, cv2.CV_32F, 0, 1, ksize=3) / 8
+    z = 1 / np.sqrt(gx ** 2 + gy ** 2 + 1)
+    L = np.array([-.5, -.62, .6]); L /= np.linalg.norm(L)
+    H = L + [0, 0, 1]; H /= np.linalg.norm(H)
+    dif = np.clip((-gx * L[0] - gy * L[1] + L[2]) * z, 0, 1)
+    sp = np.clip((-gx * H[0] - gy * H[1] + H[2]) * z, 0, 1) ** 38
+    col = lambda *c: np.array(c, np.float32)
+    lo, hi = col(122, 124, 138), col(252, 250, 255)
+    c = lo + (hi - lo) * np.clip(.3 + 1.02 * dif, 0, 1)[..., None] ** .9
+    plate = 1 / (1 + np.exp((r - 300) / 5))
+    c = c * (1 - .36 * plate * (1 - np.clip(blur(txt, 1.5), 0, 1)))[..., None] + 255 * .15 * sp[..., None]
+    k, t = np.clip((blur(txt, 1.3) - .18) / .5, 0, 1)[..., None], np.clip((dif - .25) / .5, 0, 1)[..., None]
+    c = c * (1 - k) + (col(196, 194, 212) + col(59, 61, 43) * t) * k
+    sh = blur(np.roll(mask, (16, 10), (0, 1)).astype(np.float32), 13) * .45
+    a = mask + sh * (1 - mask)
+    img = np.dstack([(c * (mask / np.maximum(a, 1e-3))[..., None])[..., ::-1], a * 255])
+    small = cv2.resize(np.clip(img, 0, 255).astype(np.uint8), (440, 440), interpolation=cv2.INTER_AREA)
+    return "data:image/png;base64," + b64(cv2.imencode(".png", small)[1].tobytes())
+
+
+# ---------- البطاقات ----------
+def mushaf(page_no):
+    svg = get(PAGES % page_no).decode()
+    svg, n = re.subn(r'width="510\.\d+"\s+height="729\.\d+"\s+viewBox="[^"]+"', 'width="494" height="672" viewBox="8 27 494 672"', svg, count=1)
+    if n != 1:
+        raise ValueError("تغير شكل ملف الصفحة")
+    body = ('<div style="position:absolute;top:288px;left:60px;width:960px;height:1304px;background:#fff;display:grid;place-items:center">'
+            f'<img src="data:image/svg+xml;base64,{b64(svg.encode())}" style="width:942px;height:1286px;object-fit:contain"></div>')
+    return doc("المصحف", body, (494, 72, 92), y=1625)
+
+
+def ayat_of(page_no):
+    lines = get(QMAP).decode().split()
+    q = json.loads((NM / "quran-json/dist/quran.json").read_text(encoding="utf8"))
+    ids = [(s["id"], v["id"], s["name"]) for s in q for v in s["verses"]]
+    if len(lines) != 6236 or len(ids) != 6236:
+        raise ValueError("عدد الآيات غير صحيح")
+    return [(s, a, name, ln.split(",", 1)[1]) for (s, a, name), ln in zip(ids, lines) if ln.startswith(f"{page_no},")]
+
+
+def clean_tafsir(t):
+    return t.split("[التفسير]")[-1].strip()
+
+
+def tafsir_cards(page_no, fits):
+    """يختار آية من صفحة اليوم يكفي تفسيرها بطاقة واحدة، وإلا قسم التفسير على بطاقات بدون قص"""
+    extra = face("QP", 400, get(QFONT % page_no))
+    title = lambda s, a, name: f"سورة {name}، الآية {a}"
+    verse = lambda g, fs: f'<div class="ay" style="font-size:{fs}px">' + "".join(f"<span>{c}</span>" for c in g) + "</div>"
+    src = P("المصدر: التفسير الميسر", 32, 18, 500)
+    found = []
+    for s, a, name, g in ayat_of(page_no):
+        t = clean_tafsir(json.loads(get(TAFSIR % (s, a)))["text"])
+        if t and "\n" not in t and not re.search("[﴿ٱۡ]", t):
+            found.append((s, a, name, g, t))
+    found.sort(key=lambda v: (len(v[4]) > 260, abs(len(v[4]) - 200)))
+    for s, a, name, g, t in found:
+        h = card("تفسير آية", title(s, a, name), verse(g, 80) + BAR + P(t, 40, 24) + src, extra)
+        if fits(h):
+            return [h], f"{s}:{a}"
+    s, a, name, g, t = min(found, key=lambda v: len(v[3]) * 8 + len(v[4]))
+    cards = []
+    for fs in (80, 72, 64, 56, 50, 44):
+        h = card("تفسير آية", title(s, a, name), verse(g, fs), extra)
+        if fits(h):
+            break
+    cards.append(h)
+    part = ""
+    for w in t.split():
+        trial = (part + " " + w).strip()
+        if fits(card("تفسير آية", title(s, a, name), P(trial, 40) + src, extra)):
+            part = trial
+        else:
+            cut = max(part.rfind("،"), part.rfind("."), part.rfind("؛")) + 1 or len(part)
+            cards.append(card("تفسير آية", title(s, a, name), P(part[:cut], 40) + src, extra))
+            part = (part[cut:] + " " + w).strip()
+    cards.append(card("تفسير آية", title(s, a, name), P(part, 40) + src, extra))
+    return cards, f"{s}:{a}"
+
+
+def hadith(fits):
+    rows = [r for r in (HERE / "ahadith.txt").read_text(encoding="utf8").splitlines() if r.strip()]
+    text, who, src = [x.strip() for x in rows[N % len(rows)].split("|")]
+    for fs in (94, 84, 74, 64, 56):
+        h = card("حديث نبوي", "قال رسول الله صلى الله عليه وسلم", f'<div class="hd8" style="font-size:{fs}px">«{text}»</div>' + BAR + P("عن " + who, 40, 26) + P(src, 34, 6, 500))
+        if fits(h):
+            return h
+    raise ValueError("الحديث أطول من البطاقة")
+
+
+SKY = {0: "سماء صافية", 1: "صحو غالباً", 2: "غائم جزئياً", 3: "غائم", 45: "ضباب", 48: "ضباب", 51: "رذاذ خفيف", 53: "رذاذ", 55: "رذاذ كثيف", 56: "رذاذ متجمد", 57: "رذاذ متجمد",
+       61: "مطر خفيف", 63: "مطر", 65: "مطر غزير", 66: "مطر متجمد", 67: "مطر متجمد", 71: "ثلج خفيف", 73: "ثلج", 75: "ثلج كثيف", 77: "ثلج", 80: "زخات خفيفة", 81: "زخات مطر",
+       82: "زخات غزيرة", 85: "زخات ثلج", 86: "زخات ثلج", 95: "عواصف رعدية", 96: "عواصف مع برد", 99: "عواصف مع برد"}
+
+
+def weather():
+    d = json.loads(get(f"https://api.open-meteo.com/v1/forecast?latitude={LAT}&longitude={LON}&current=temperature_2m&hourly=temperature_2m"
+                       "&daily=weather_code,temperature_2m_max,temperature_2m_min&timezone=Asia%2FRiyadh&forecast_days=1"))
+    if d["daily"]["time"][0] != str(today) and not os.environ.get("TODAY"):
+        raise ValueError("بيانات الطقس ليست لليوم")
+    t = d["hourly"]["temperature_2m"]
+    r = lambda v: int(round(v))
+    hi, lo = r(d["daily"]["temperature_2m_max"][0]), r(d["daily"]["temperature_2m_min"][0])
+    parts = "".join(f'<div><div style="font-size:36px;font-weight:500">{n}</div><div style="font-size:68px;font-weight:700;line-height:1.3">{r(t[h])}°</div></div>'
+                    for n, h in (("الصباح", 8), ("الظهر", 13), ("العصر", 16), ("الليل", 21)))
+    sky = SKY.get(d["daily"]["weather_code"][0], "")
+    body = ('<div style="position:absolute;right:112px;left:112px;top:300px;height:1180px;display:flex;flex-direction:column;justify-content:center">'
+            f'<h1 style="font-size:64px">{CITY}</h1><div style="font-size:300px;font-weight:800;line-height:1.1;letter-spacing:-10px">{r(d["current"]["temperature_2m"])}°</div>'
+            f'<p style="font-size:44px;margin-top:6px">{sky + ". " if sky else ""}العظمى {hi}° والصغرى {lo}°</p>'
+            f'<div style="display:flex;justify-content:space-between;margin-top:56px;border-top:3px solid rgba(255,255,255,.45);padding-top:30px">{parts}</div>'
+            '<p style="font-size:34px;font-weight:500;margin-top:34px">المصدر: Open-Meteo</p></div>')
+    return doc("طقس", body, (100, 1356, 176))
+
+
+# ---------- صفحة الجوال ----------
+def site(items, errors):
+    cards = "".join(f'<section><h2>{t}</h2><img src="{f}?v={today}" alt="{t}"><button data-f="{f}">مشاركة</button></section>' for t, f in items)
+    err = "".join(f"<p class=e>لم تُجهز بطاقة {t} اليوم: {html.escape(str(e))}</p>" for t, e in errors)
+    return f"""<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<title>بطاقات اليوم</title><style>body{{margin:0;background:{dark(BG, .5)};color:#fff;font-family:system-ui,Tahoma,sans-serif;padding:24px 16px 60px;max-width:520px;margin:auto}}
+h1{{font-size:24px;margin:0 0 4px}}h2{{font-size:18px;margin:30px 0 10px}}img{{width:100%;display:block;border-radius:14px}}p{{margin:0;opacity:.85}}.e{{background:#7a1f1f;opacity:1;padding:12px;border-radius:10px;margin-top:16px}}
+button{{width:100%;margin-top:10px;padding:15px;border:0;border-radius:12px;background:#fff;color:{dark(BG, .46)};font:700 18px system-ui,Tahoma}}button.all{{background:{BG};color:#fff;margin-top:18px}}</style>
+<h1>بطاقات {DAYS[DAY]}</h1><p>{today:%Y/%m/%d}، صفحة المصحف {PAGE}</p>{err}<button class="all">مشاركة الكل</button>{cards}
+<script>const b=[...document.querySelectorAll("[data-f]")],F={{}};
+b.forEach(x=>fetch(x.dataset.f+"?v={today}").then(r=>r.blob()).then(k=>F[x.dataset.f]=new File([k],x.dataset.f,{{type:"image/png"}})));
+async function go(n){{const files=n.map(k=>F[k]).filter(Boolean);if(files.length<n.length)return alert("انتظر ثانية حتى تكتمل الصور");
+if(navigator.canShare&&navigator.canShare({{files}}))try{{await navigator.share({{files}})}}catch(e){{}}else alert("اضغط مطولاً على الصورة واحفظها")}}
+b.forEach(x=>x.onclick=()=>go([x.dataset.f]));document.querySelector(".all").onclick=()=>go(b.map(x=>x.dataset.f));</script></html>"""
+
+
+PAGE = (FIRST_PAGE - 1 + N) % 604 + 1
+FONTS = fonts()
+
+if __name__ == "__main__":
+    OUT.mkdir(exist_ok=True)
+    items, errors, note = [], [], ""
+    with sync_playwright() as pw:
+        br = pw.chromium.launch()
+        pg_ = br.new_page(viewport={"width": 1080, "height": 1920})
+
+        def load(h):
+            pg_.set_content(h)
+            pg_.evaluate("document.fonts.ready")
+
+        def fits(h):
+            load(h)
+            return pg_.evaluate("""()=>{const b=document.querySelector('.box').getBoundingClientRect();
+                return [...document.querySelectorAll('.box>*')].every(e=>{const r=e.getBoundingClientRect();return r.top>=b.top-1&&r.bottom<=b.bottom+1&&e.scrollWidth<=e.clientWidth+1})}""")
+
+        def save(title, name, h):
+            load(h)
+            pg_.wait_for_timeout(300)
+            pg_.screenshot(path=str(OUT / name))
+            items.append((title, name))
+
+        SEAL = make_seal(pg_)
+        for title, job in (("المصحف", lambda: [mushaf(PAGE)]), ("التفسير", lambda: tafsir_cards(PAGE, fits)), ("الحديث", lambda: [hadith(fits)]), ("الطقس", lambda: [weather()])):
+            try:
+                r = job()
+                if isinstance(r, tuple):
+                    r, note = r
+                for i, h in enumerate(r, 1):
+                    save(title + (f" {i}" if len(r) > 1 else ""), f"{len(items) + 1}.png", h)
+            except Exception as e:
+                errors.append((title, e))
+                print("خطأ في", title, repr(e))
+        br.close()
+    (OUT / "index.html").write_text(site(items, errors), encoding="utf8")
+    with open(HERE / "log.txt", "a", encoding="utf8") as f:
+        f.write(f"{today} | صفحة {PAGE} | آية {note} | بطاقات {len(items)}{' | أخطاء ' + str(len(errors)) if errors else ''}\n")
+    print("تم:", len(items), "بطاقات، صفحة", PAGE)
