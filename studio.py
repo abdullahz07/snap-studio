@@ -1,5 +1,5 @@
-# استديو الصباح: يصنع بطاقات المصحف والتفسير والحديث والطقس كل يوم
-import base64, datetime as dt, html, json, os, pathlib, re, time, urllib.request, zoneinfo
+# الاستديو: يصنع بطاقات اليوم كلها، من المصحف فجراً إلى خاتمة المساء
+import base64, datetime as dt, html, json, os, pathlib, re, shutil, time, urllib.parse, urllib.request, zoneinfo
 import cv2, numpy as np
 from playwright.sync_api import sync_playwright
 
@@ -325,6 +325,33 @@ def hadith(fits):
     raise ValueError("الحديث أطول من البطاقة")
 
 
+def row(name, cols):
+    """سطر اليوم من ملف المحتوى، وبعد آخر سطر يبدأ من أوله"""
+    rows = [x for x in (HERE / name).read_text(encoding="utf8").splitlines() if x.strip()]
+    v = [x.strip() for x in rows[N % len(rows)].split("|")]
+    return v + [""] * (cols - len(v))
+
+
+def words(topic, title, text, foot, fits):
+    """بطاقة نصية بنفس قالب الأخبار المعتمد"""
+    for fs in (50, 45, 40):
+        h = card(topic, html.escape(title), P(text, fs) + (BAR + P(foot, 34, 34, 500) if foot else ""))
+        if fits(h):
+            return h
+    raise ValueError("النص أطول من البطاقة، اختصره")
+
+
+def daily(fits):
+    """بطاقات بقية اليوم: الوقت، الاسم، القسم، العنوان، النص، المصدر، السطر الأخير"""
+    i, q, t, k = row("maalomat.txt", 3), row("asela.txt", 3), row("nasaeh.txt", 3), row("khatma.txt", 1)
+    src = lambda v: "المصدر: " + v if v else ""
+    return [("11:00 ص", "معلومة", "معلومة", i[0], i[1], i[2], src(i[2])),
+            ("1:00 م", q[0], q[0], q[0] + " اليوم", q[1], "", "الجواب الليلة"),
+            ("4:00 م", "نصيحة", "نصيحة", t[0], t[1], t[2], src(t[2])),
+            ("9:30 م", "الجواب", "الجواب", q[1], q[2], "", ""),
+            ("10:30 م", "الخاتمة", "خاتمة", "مثل اليوم", k[0], "", "")]
+
+
 SKY = {0: "سماء صافية", 1: "صحو غالباً", 2: "غائم جزئياً", 3: "غائم", 45: "ضباب", 48: "ضباب", 51: "رذاذ خفيف", 53: "رذاذ", 55: "رذاذ كثيف", 56: "رذاذ متجمد", 57: "رذاذ متجمد",
        61: "مطر خفيف", 63: "مطر", 65: "مطر غزير", 66: "مطر متجمد", 67: "مطر متجمد", 71: "ثلج خفيف", 73: "ثلج", 75: "ثلج كثيف", 77: "ثلج", 80: "زخات خفيفة", 81: "زخات مطر",
        82: "زخات غزيرة", 85: "زخات ثلج", 86: "زخات ثلج", 95: "عواصف رعدية", 96: "عواصف مع برد", 99: "عواصف مع برد"}
@@ -351,18 +378,27 @@ def weather():
 
 # ---------- صفحة الجوال ----------
 def site(items, errors):
-    cards = "".join(f'<section><h2>{t}</h2><img src="{f}?v={today}" alt="{t}"><button data-f="{f}">مشاركة</button></section>' for t, f in items)
+    def sec(t, f, when, data):
+        edit = ""
+        if data:
+            edit = f'<a href="edit.html#d={urllib.parse.quote(json.dumps(data, ensure_ascii=False))}">تعديل</a>'
+        return (f'<section><h2><span>{html.escape(t)}</span><small>{when}</small></h2><img src="{f}?v={today}" alt="{html.escape(t)}">'
+                f'<div class="row"><button data-f="{f}">مشاركة</button>{edit}</div></section>')
+    cards = "".join(sec(*i) for i in items)
+    morning = json.dumps([f for _, f, _, data in items if not data])
     err = "".join(f"<p class=e>لم تُجهز بطاقة {t} اليوم: {html.escape(str(e))}</p>" for t, e in errors)
     return f"""<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
 <title>بطاقات اليوم</title><style>body{{margin:0;background:{dark(BG, .5)};color:#fff;font-family:system-ui,Tahoma,sans-serif;padding:24px 16px 60px;max-width:520px;margin:auto}}
-h1{{font-size:24px;margin:0 0 4px}}h2{{font-size:18px;margin:30px 0 10px}}img{{width:100%;display:block;border-radius:14px}}p{{margin:0;opacity:.85}}.e{{background:#7a1f1f;opacity:1;padding:12px;border-radius:10px;margin-top:16px}}
-button{{width:100%;margin-top:10px;padding:15px;border:0;border-radius:12px;background:#fff;color:{dark(BG, .46)};font:700 18px system-ui,Tahoma}}button.all{{background:{BG};color:#fff;margin-top:18px}}</style>
-<h1>بطاقات {DAYS[DAY]}</h1><p>{today:%Y/%m/%d}، صفحة المصحف {PAGE}</p>{err}<button class="all">مشاركة الكل</button>{cards}
+h1{{font-size:24px;margin:0 0 4px}}h2{{font-size:18px;margin:34px 0 10px;display:flex;justify-content:space-between;align-items:baseline}}small{{font-weight:400;font-size:15px;opacity:.85}}
+img{{width:100%;display:block;border-radius:14px}}p{{margin:0;opacity:.85}}.e{{background:#7a1f1f;opacity:1;padding:12px;border-radius:10px;margin-top:16px}}.row{{display:flex;gap:10px;margin-top:10px}}
+button,a{{flex:1;box-sizing:border-box;text-align:center;text-decoration:none;padding:15px;border:2px solid #fff;border-radius:12px;background:#fff;color:{dark(BG, .46)};font:700 18px system-ui,Tahoma}}
+a{{background:none;color:#fff}}button.all{{width:100%;background:{BG};border-color:{BG};color:#fff;margin-top:18px}}</style>
+<h1>بطاقات {DAYS[DAY]}</h1><p>{today:%Y/%m/%d}، صفحة المصحف {PAGE}</p>{err}<button class="all">مشاركة بطاقات الصباح</button>{cards}
 <script>const b=[...document.querySelectorAll("[data-f]")],F={{}};
 b.forEach(x=>fetch(x.dataset.f+"?v={today}").then(r=>r.blob()).then(k=>F[x.dataset.f]=new File([k],x.dataset.f,{{type:"image/png"}})));
 async function go(n){{const files=n.map(k=>F[k]).filter(Boolean);if(files.length<n.length)return alert("انتظر ثانية حتى تكتمل الصور");
 if(navigator.canShare&&navigator.canShare({{files}}))try{{await navigator.share({{files}})}}catch(e){{}}else alert("اضغط مطولاً على الصورة واحفظها")}}
-b.forEach(x=>x.onclick=()=>go([x.dataset.f]));document.querySelector(".all").onclick=()=>go(b.map(x=>x.dataset.f));</script></html>"""
+b.forEach(x=>x.onclick=()=>go([x.dataset.f]));document.querySelector(".all").onclick=()=>go({morning});</script></html>"""
 
 
 PAGE = (FIRST_PAGE - 1 + N) % 604 + 1
@@ -384,24 +420,39 @@ if __name__ == "__main__":
             return pg_.evaluate("""()=>{const b=document.querySelector('.box').getBoundingClientRect();
                 return [...document.querySelectorAll('.box>*')].every(e=>{const r=e.getBoundingClientRect();return r.top>=b.top-1&&r.bottom<=b.bottom+1&&e.scrollWidth<=e.clientWidth+1})}""")
 
-        def save(title, name, h):
+        def save(title, h, when, data=None):
+            name = f"{len(items) + 1}.png"
             load(h)
             pg_.wait_for_timeout(300)
             pg_.screenshot(path=str(OUT / name))
-            items.append((title, name))
+            items.append((title, name, when, data))
 
         SEAL = make_seal(pg_)
-        for title, job in (("المصحف", lambda: [mushaf(PAGE)]), ("التفسير", lambda: tafsir_cards(PAGE, fits)), ("الحديث", lambda: [hadith(fits)]), ("الطقس", lambda: [weather()])):
+        for title, when, job in (("المصحف", "5:30 ص", lambda: [mushaf(PAGE)]), ("التفسير", "5:30 ص", lambda: tafsir_cards(PAGE, fits)),
+                                 ("الحديث", "5:30 ص", lambda: [hadith(fits)]), ("الطقس", "7:00 ص", lambda: [weather()])):
             try:
                 r = job()
                 if isinstance(r, tuple):
                     r, note = r
                 for i, h in enumerate(r, 1):
-                    save(title + (f" {i}" if len(r) > 1 else ""), f"{len(items) + 1}.png", h)
+                    save(title + (f" {i}" if len(r) > 1 else ""), h, when)
             except Exception as e:
                 errors.append((title, e))
                 print("خطأ في", title, repr(e))
+        try:
+            extra = daily(fits)
+        except Exception as e:
+            extra = []
+            errors.append(("بقية اليوم", e))
+        for when, name, topic, title, text, source, foot in extra:
+            try:
+                save(name, words(topic, title, text, foot, fits), when,
+                     dict(id=f"{today}-{when}", day=DAY, topic=topic, title=title, text=text, source=source, foot=foot if not source else ""))
+            except Exception as e:
+                errors.append((name, e))
+                print("خطأ في", name, repr(e))
         br.close()
+    shutil.copy(HERE / "edit.html", OUT / "edit.html")
     (OUT / "index.html").write_text(site(items, errors), encoding="utf8")
     with open(HERE / "log.txt", "a", encoding="utf8") as f:
         f.write(f"{today} | صفحة {PAGE} | آية {note} | بطاقات {len(items)}{' | أخطاء ' + str(len(errors)) if errors else ''}\n")
