@@ -2,6 +2,7 @@ name: بطاقات الصباح
 on:
   schedule:
     - cron: "17 1 * * *"   # 4:17 فجراً بتوقيت السعودية
+    - cron: "17 15 * * *"  # 6:17 مساءً، لخبر المساء
   workflow_dispatch:
 permissions:
   contents: write
@@ -29,6 +30,7 @@ jobs:
       - name: صنع البطاقات
         env:
           GH_TOKEN: ${{ github.token }}
+          GEMINI_KEY: ${{ secrets.GEMINI_KEY }}
         run: |
           export START=$(gh api repos/${{ github.repository }} --jq .created_at)
           python studio.py
