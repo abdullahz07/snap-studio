@@ -1,13 +1,11 @@
 # الاستديو: يصنع بطاقات اليوم كلها، من المصحف فجراً إلى خاتمة المساء
 import base64, datetime as dt, html, json, os, pathlib, re, shutil, time, urllib.error, urllib.parse, urllib.request, zoneinfo
 import email.utils, xml.etree.ElementTree as ET
-import cv2, numpy as np
 from playwright.sync_api import sync_playwright
 
 # ---------- إعدادات يمكنك تغييرها ----------
 CITY, LAT, LON = "الدوادمي", 24.507, 44.392
 FIRST_PAGE = 1                                  # أول صفحة من المصحف
-NAME = ("عبدالله", "الزهراني")                   # اسمك في الختم
 COLORS = ["#5579A0", "#4D7E72", "#A16654", "#427E88", "#8E7246", "#7C6EA5", "#9D647C"]  # من الأحد إلى السبت
 
 # ---------- المصادر (مثبتة على نسخة محددة حتى لا يتغير النص) ----------
@@ -199,61 +197,18 @@ BAR = '<div class="bar"></div>'
 P = lambda t, fs, mt=0, w=400: f'<p style="font-size:{fs}px;margin-top:{mt}px;font-weight:{w}">{html.escape(t)}</p>'
 
 
-def doc(topic, body, seal, y=1607, extra=""):
+def doc(topic, body, y=1607, extra=""):
     side, mid, deep = light(BG, .66), light(dark(BG, .66), .66), dark(BG, .46)
     week = "".join(f'<i{f" style=background:{deep};opacity:1" if i == DAY else ""}>{c}</i>' for i, c in enumerate("حنثرخجس"))
-    sx, sy, sw = seal
     return (f'<!doctype html><html lang="ar"><meta charset="utf-8"><style>{FONTS}{extra}{CSS}</style><body style="background:{BG}">'
             f'<div style="position:absolute;inset:60px;border-radius:30px;background:rgba(0,0,0,.34)"></div><svg viewBox="0 0 1080 1920">{strip(y)}</svg>'
-            f'<img src="{SEAL}" style="position:absolute;left:{sx}px;top:{sy}px;width:{sw}px">{body}'
+            f'{body}'
             f'<div class="hd" style="background:linear-gradient(90deg,{side} 0 60px,{mid} 60px 1020px,{side} 1020px)"><span>{DAYS[DAY]}، {topic}</span><div class="wk">{week}</div></div>'
             f'<svg viewBox="0 0 1080 1920">{rc(BG, 0, 184, 1080, 2.5)}{rc(BG, 0, 249.5, 1080, 2.5)}</svg></body></html>')
 
 
 def card(topic, title, inner, extra=""):
-    return doc(topic, f'<h1 class="tt">{title}</h1><div class="box">{inner}</div>', (100, 1356, 176), extra=extra)
-
-
-# ---------- الختم الشمعي ----------
-def make_seal(page):
-    page.set_content(f'<style>{FONTS}*{{margin:0}}body{{background:#000}}</style><svg width="1000" height="1000" viewBox="0 0 200 200" style="position:absolute;left:0;top:0">'
-                     f'<g font-family="Alx" font-weight="800" font-size="26" fill="#fff" text-anchor="middle" direction="rtl"><text x="100" y="97">{NAME[0]}</text><text x="100" y="126">{NAME[1]}</text></g></svg>')
-    page.evaluate("document.fonts.ready")
-    page.wait_for_timeout(250)
-    shot = cv2.imdecode(np.frombuffer(page.screenshot(), np.uint8), cv2.IMREAD_GRAYSCALE)
-    txt = shot[:1000, :1000].astype(np.float32) / 255
-    blur = lambda a, s: cv2.GaussianBlur(a, (0, 0), s)
-    y, x = np.mgrid[0:1000, 0:1000].astype(np.float32) - 500
-    r, th = np.hypot(x, y), np.arctan2(y, x)
-    rnd = np.random.default_rng(4)
-    edge = np.full_like(r, 418)
-    for k, a in ((2, 11), (3, 13), (5, 10), (7, 7), (11, 3)):
-        edge += a * rnd.uniform(.6, 1.2) * np.sin(k * th + rnd.uniform(0, 6.28))
-    d = edge - r
-    mask = np.clip(d / 2 + .5, 0, 1)
-    press = 1 / (1 + np.exp((r - 338) / 7))
-    h = 60 * np.sqrt(np.clip(1 - (1 - np.clip(d / 75, 0, 1)) ** 2, 0, 1)) * (1 - press) + 26 * press
-    h += 11 * np.exp(-((r - 306) / 6) ** 2) + 17 * blur(txt, 2.6)
-    h += blur(rnd.normal(0, 1, (1000, 1000)).astype(np.float32), 26) * 38 * (1 - press * .6)
-    h = blur(h.astype(np.float32), 1.6)
-    gx, gy = cv2.Sobel(h, cv2.CV_32F, 1, 0, ksize=3) / 8, cv2.Sobel(h, cv2.CV_32F, 0, 1, ksize=3) / 8
-    z = 1 / np.sqrt(gx ** 2 + gy ** 2 + 1)
-    L = np.array([-.5, -.62, .6]); L /= np.linalg.norm(L)
-    H = L + [0, 0, 1]; H /= np.linalg.norm(H)
-    dif = np.clip((-gx * L[0] - gy * L[1] + L[2]) * z, 0, 1)
-    sp = np.clip((-gx * H[0] - gy * H[1] + H[2]) * z, 0, 1) ** 38
-    col = lambda *c: np.array(c, np.float32)
-    lo, hi = col(122, 124, 138), col(252, 250, 255)
-    c = lo + (hi - lo) * np.clip(.3 + 1.02 * dif, 0, 1)[..., None] ** .9
-    plate = 1 / (1 + np.exp((r - 300) / 5))
-    c = c * (1 - .36 * plate * (1 - np.clip(blur(txt, 1.5), 0, 1)))[..., None] + 255 * .15 * sp[..., None]
-    k, t = np.clip((blur(txt, 1.3) - .18) / .5, 0, 1)[..., None], np.clip((dif - .25) / .5, 0, 1)[..., None]
-    c = c * (1 - k) + (col(196, 194, 212) + col(59, 61, 43) * t) * k
-    sh = blur(np.roll(mask, (16, 10), (0, 1)).astype(np.float32), 13) * .45
-    a = mask + sh * (1 - mask)
-    img = np.dstack([(c * (mask / np.maximum(a, 1e-3))[..., None])[..., ::-1], a * 255])
-    small = cv2.resize(np.clip(img, 0, 255).astype(np.uint8), (440, 440), interpolation=cv2.INTER_AREA)
-    return "data:image/png;base64," + b64(cv2.imencode(".png", small)[1].tobytes())
+    return doc(topic, f'<h1 class="tt">{title}</h1><div class="box">{inner}</div>', extra=extra)
 
 
 # ---------- البطاقات ----------
@@ -264,7 +219,7 @@ def mushaf(page_no):
         raise ValueError("تغير شكل ملف الصفحة")
     body = ('<div style="position:absolute;top:288px;left:60px;width:960px;height:1304px;background:#fff;display:grid;place-items:center">'
             f'<img src="data:image/svg+xml;base64,{b64(svg.encode())}" style="width:942px;height:1286px;object-fit:contain"></div>')
-    return doc("المصحف", body, (494, 72, 92), y=1625)
+    return doc("المصحف", body, y=1625)
 
 
 def ayat_of(page_no):
@@ -483,13 +438,15 @@ def weather():
             f'<p style="font-size:44px;margin-top:6px">{sky + ". " if sky else ""}العظمى {hi}° والصغرى {lo}°</p>'
             f'<div style="display:flex;justify-content:space-between;margin-top:56px;border-top:3px solid rgba(255,255,255,.45);padding-top:30px">{parts}</div>'
             '<p style="font-size:34px;font-weight:500;margin-top:34px">المصدر: Open-Meteo</p></div>')
-    return doc("طقس", body, (100, 1356, 176))
+    return doc("طقس", body)
 
 
 # ---------- صفحة الجوال ----------
 def site(items, errors):
     def sec(n, t, f, when, data):
-        edit = ""
+        # البطاقات الثابتة كالمصحف لا يُعدل نصها، ويضاف إليها الختم فقط
+        stamp = {"id": f"{today}-{f}", "day": DAY, "image": f, **({"stamp": {"spot": "tc", "size": 230}} if t == "المصحف" else {})}
+        edit = f'<a href="edit.html#d={urllib.parse.quote(json.dumps(stamp, ensure_ascii=False))}">إضافة ختم</a>'
         if data:
             edit = f'<a href="edit.html#d={urllib.parse.quote(json.dumps({k: data.get(k, "") for k in ("id", "day", "topic", "title", "text", "source", "foot")}, ensure_ascii=False))}">تعديل</a>'
         note = ""
@@ -553,7 +510,6 @@ if __name__ == "__main__":
             pg_.screenshot(path=str(OUT / name))
             items.append((title, name, when, data))
 
-        SEAL = make_seal(pg_)
         for title, when, job in (("المصحف", "5:30 ص", lambda: [mushaf(PAGE)]), ("التفسير", "5:30 ص", lambda: tafsir_cards(PAGE, fits)),
                                  ("الحديث", "5:30 ص", lambda: [hadith(fits)]), ("الطقس", "7:00 ص", lambda: [weather()])):
             try:
