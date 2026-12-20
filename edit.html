@@ -372,7 +372,7 @@ function grip(bare,b){const out=$("out"),g=out.querySelector("img");if(!g)return
   out.append(h);g.complete?set():g.onload=set}
 // التصميم العام يُحفظ من صفحة الختم فقط. والتعديل داخل بطاقة يبقى لها وحدها
 let keepT;const keepStamp=()=>{if(!design){stamp.own=true;return}clearTimeout(keepT);keepT=setTimeout(()=>{const {on,own,...d}=stamp;jset("snap-stamp",d)},350)};
-async function showStamp(){const on=stamp.on;document.querySelectorAll("[data-on]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.on===(on?"1":"0")));$("stools").hidden=!on;$("sealown").hidden=!on||design;
+async function showStamp(){const on=stamp.on;document.querySelectorAll("[data-on]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.on===(on?"1":"0")));$("stools").hidden=!on;$("sealown").hidden=!on||design||!!(origin&&origin.image);
   for(const [id,c] of [["wax",stamp.wax],["nameink",stamp.ink]])$(id).querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.c===c));
   $("waxpick").value=stamp.wax;$("inkpick").value=stamp.ink;$("ssize").value=stamp.size;$("sfade").value=stamp.fade;$("sfv").textContent=stamp.fade?stamp.fade+"%":"بدون";
   document.querySelectorAll("[data-free]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.free===(stamp.free?"1":"0")));$("spots").hidden=stamp.free;$("freehelp").hidden=!stamp.free;$("spots").querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.s===stamp.spot));
@@ -501,7 +501,7 @@ async function filmLive(){
   catch(e){alert("لم يكتمل تجهيز الفيديو: "+(stop||e.message||e.name));filming=false;draw()}
   finally{cancelAnimationFrame(raf);document.removeEventListener("visibilitychange",hide);v.onended=null;v.pause();v.muted=true;filming=false;$("share").disabled=false;if(wake)wake.release().catch(()=>{});label()}}
 
-function reset(s){drop();{const t=s&&s.stamp||{},o=origin&&origin.stamp||{};stamp={...STAMP,...known(lastStamp()),...(design?{}:{...known(o),...(t.own?known(t):{})})};stamp.own=!design&&!!t.own;stamp.on=design||("on" in t&&cid().endsWith("-pen")?!!t.on:sealOn(cid()))}showStamp();look={...LOOK,...(s&&s.look)};showLook();day=s&&s.text&&Number.isInteger(s.day)?s.day:new Date().getDay();
+function reset(s){drop();{const t=origin&&origin.image?{}:s&&s.stamp||{},o=origin&&origin.stamp||{};stamp={...STAMP,...known(lastStamp()),...(design?{}:{...known(o),...(t.own?known(t):{})})};stamp.own=!design&&!!t.own;stamp.on=design||("on" in t&&cid().endsWith("-pen")?!!t.on:sealOn(cid()))}showStamp();look={...LOOK,...(s&&s.look)};showLook();day=s&&s.text&&Number.isInteger(s.day)?s.day:new Date().getDay();
   $("topic").value=s&&s.text?s.topic:TOPICS[day];for(const k of ["title","text","source"])$(k).value=s&&s.text?s[k]||"":"";
   if(origin&&origin.image&&Number.isInteger(origin.day))day=origin.day;own=(s&&s.tone)||bag.get("snap-cards")[cid()]||"";showTone();
   document.querySelector(`[name=day][value="${day}"]`).checked=true;draw()}
@@ -523,7 +523,7 @@ if(location.hash.startsWith("#d="))try{
   for(const k of Object.keys(localStorage))if(k.startsWith("snap-edit-")&&!k.includes(origin.id.slice(0,10)))localStorage.removeItem(k);
   saved=JSON.parse(localStorage.getItem(KEY))}catch(e){}
 if(origin){$("back").hidden=false;$("head").textContent=document.title="تعديل البطاقة";$("clear").textContent="إرجاع النص الأصلي";saved=saved||origin}
-if(origin&&origin.image){$("head").textContent=document.title="اللون والختم";$("clear").textContent="إرجاع البطاقة كما كانت";const stay=new Set(["back","head","tonebox","sealbox","stools","info","out","share","clear"]);for(const e of document.body.children)if(!/SCRIPT|STYLE/.test(e.tagName)&&!stay.has(e.id))e.hidden=true;
+if(origin&&origin.image){$("head").textContent=document.title="لون البطاقة";$("tonebox").querySelector("legend").hidden=true;$("clear").textContent="إرجاع البطاقة كما كانت";const stay=new Set(["back","head","tonebox","info","out","share","clear"]);for(const e of document.body.children)if(!/SCRIPT|STYLE/.test(e.tagName)&&!stay.has(e.id))e.hidden=true;
 }
 if(design)saved={day:new Date().getDay(),topic:"معلومة",title:"عنوان البطاقة",text:"هكذا يظهر الختم على بطاقاتك.",source:"المصدر"};
 reset(saved);

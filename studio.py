@@ -476,7 +476,7 @@ let at=0,all=true;
 const own=s=>box.get("snap-cards")[s.dataset.id],dayTone=()=>box.get("snap-days")[D],toneOf=s=>own(s)||dayTone()||BG;
 const pics={};const pic=u=>pics[u]=pics[u]||new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=()=>{delete pics[u];no()};i.src=u});
 // الختم: تصميمك العام، أو ما غيّرته لهذه البطاقة وحدها. وعلى المصحف يبقى فوق الصفحة حتى لا يغطي الآيات
-function sealOf(s){const id=s.dataset.id;if(!sealOn(id))return null;const t=(jget("snap-edit-"+id)||{}).stamp||{};return {...STAMP,...known(lastStamp()),...("mushaf" in s.dataset?{spot:"tc",size:230,free:false}:{}),...(t.own?known(t):{})}}
+function sealOf(s){const id=s.dataset.id;if(!sealOn(id))return null;return {...STAMP,...known(lastStamp()),...("mushaf" in s.dataset?{spot:"tc",size:230,free:false}:{})}}
 let line=Promise.resolve();
 async function paint(s){const f=s.querySelector("[data-f]").dataset.f,img=s.querySelector("img"),c=toneOf(s).toLowerCase(),seal=sealOf(s),key=c+(seal?JSON.stringify(seal):"");if(s.tone===key)return;s.tone=key;F[f]=null;let k;
   try{if(c===BG.toLowerCase()&&!seal)k=await(await fetch(f+"?v="+TODAY)).blob();
@@ -514,7 +514,7 @@ def site(items, errors):
     def sec(n, t, f, when, data):
         # البطاقات الثابتة كالمصحف لا يُعدل نصها، ويضاف إليها الختم فقط
         stamp = {"id": f"{today}-{f}", "day": DAY, "image": f, "under": UNDER.get(f, 0), **({"stamp": {"spot": "tc", "size": 230, "free": False}} if t == "المصحف" else {})}
-        edit = f'<a href="edit.html#d={urllib.parse.quote(json.dumps(stamp, ensure_ascii=False))}">ختم ولون</a>'
+        edit = f'<a href="edit.html#d={urllib.parse.quote(json.dumps(stamp, ensure_ascii=False))}">غيّر اللون</a>'
         if data:
             edit = f'<a href="edit.html#d={urllib.parse.quote(json.dumps({k: data.get(k, "") for k in ("id", "day", "topic", "title", "text", "source", "foot")}, ensure_ascii=False))}">تعديل</a>'
         note = ""
