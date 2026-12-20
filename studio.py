@@ -1,5 +1,5 @@
 # الاستديو: يصنع بطاقات اليوم كلها، من المصحف فجراً إلى خاتمة المساء
-import base64, datetime as dt, html, json, os, pathlib, re, shutil, time, urllib.error, urllib.parse, urllib.request, zoneinfo
+import base64, datetime as dt, hashlib, html, json, os, pathlib, re, shutil, time, urllib.error, urllib.parse, urllib.request, zoneinfo
 import email.utils, xml.etree.ElementTree as ET
 import cv2, numpy as np
 from playwright.sync_api import sync_playwright
@@ -594,7 +594,7 @@ let last=0;try{last=+sessionStorage.getItem(K)||0}catch(e){}if(T.length)show(T[l
 def site(items, errors):
     def sec(n, t, f, when, data):
         # البطاقات الثابتة كالمصحف لا يُعدل نصها، ويضاف إليها الختم فقط
-        stamp = {"id": f"{today}-{f}", "day": DAY, "image": f, "under": UNDER.get(f, 0), **({"stamp": {"spot": "tc", "size": 230, "free": False}} if t == "المصحف" else {})}
+        stamp = {"id": f"{today}-{f.split('-')[0]}.png", "day": DAY, "image": f, "under": UNDER.get(f, 0), **({"stamp": {"spot": "tc", "size": 230, "free": False}} if t == "المصحف" else {})}
         edit = f'<a href="edit.html#d={urllib.parse.quote(json.dumps(stamp, ensure_ascii=False))}">غيّر اللون</a>'
         if data:
             edit = f'<a href="edit.html#d={urllib.parse.quote(json.dumps({k: data.get(k, "") for k in ("id", "day", "topic", "title", "text", "source", "foot")}, ensure_ascii=False))}">تعديل</a>'
@@ -650,10 +650,11 @@ if __name__ == "__main__":
                 return [...document.querySelectorAll('.box>*')].every(e=>{const r=e.getBoundingClientRect();return r.top>=b.top-1&&r.bottom<=b.bottom+1&&e.scrollWidth<=e.clientWidth+1})}""")
 
         def save(title, h, when, data=None):
-            name = f"{len(items) + 1}.png"
             load(h)
             pg_.wait_for_timeout(300)
-            pg_.screenshot(path=str(OUT / name))
+            png = pg_.screenshot()
+            name = f"{len(items) + 1}-{hashlib.sha1(png).hexdigest()[:8]}.png"     # اسم جديد لكل صورة جديدة، حتى لا يعرض الجوال القديمة مكانها
+            (OUT / name).write_bytes(png)
 
             def shot(v):
                 load(v)
