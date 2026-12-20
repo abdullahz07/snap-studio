@@ -545,7 +545,8 @@ def weather():
 # أداة الختم مكتوبة مرة واحدة في edit.html، وتستخدمها صفحة البطاقات كما هي
 EDIT = (HERE / "edit.html").read_text(encoding="utf8")
 KIT = EDIT.split("/*SEALKIT*/")[1].split("/*ENDKIT*/")[0]
-SEAL_MAP = base64.b64decode(re.search(r'const SEALSRC="data:image/webp;base64,([^"]+)"', EDIT)[1])
+SEALS = json.loads(re.search(r"const SEALS=(\{.*\});", EDIT)[1])        # أشكال الختم
+SEAL_LIST = json.dumps({k: {"r": v["r"], "src": f"seal-{k}.webp"} for k, v in SEALS.items()})
 TONES = [["أزرق", "#5579A0"], ["أخضر", "#4D7E72"], ["طوبي", "#A16654"], ["فيروزي", "#427E88"], ["عسلي", "#8E7246"], ["بنفسجي", "#7C6EA5"], ["وردي", "#9D647C"],
          ["كحلي", "#34528C"], ["نيلي", "#4B57A6"], ["سماوي", "#3F86B5"], ["بترولي", "#1F6E78"], ["زمردي", "#1F7A5A"], ["عشبي", "#5E8A3A"], ["زيتوني", "#77803A"], ["ذهبي", "#A8862F"], ["برتقالي", "#B8692F"],
          ["نحاسي", "#B35F3E"], ["قرميدي", "#A8463A"], ["أحمر", "#A8323A"], ["عنابي", "#7E2936"], ["توتي", "#93356A"], ["أرجواني", "#7A3F8C"], ["باذنجاني", "#553066"], ["بني", "#6F4B37"], ["قهوة", "#57402F"],
@@ -557,11 +558,11 @@ let at=0,all=true;
 const own=s=>box.get("snap-cards")[s.dataset.id],dayTone=()=>box.get("snap-days")[D],toneOf=s=>own(s)||dayTone()||BG;
 const pics={};const pic=u=>pics[u]=pics[u]||new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=()=>{delete pics[u];no()};i.src=u});
 // الختم: تصميمك العام، أو ما غيّرته لهذه البطاقة وحدها. وعلى المصحف يبقى فوق الصفحة حتى لا يغطي الآيات
-function sealOf(s){const id=s.dataset.id;if(!sealOn(id))return null;return {...STAMP,...known(lastStamp()),...("mushaf" in s.dataset?{spot:"tc",size:230,free:false}:{})}}
+function sealOf(s){const id=s.dataset.id;if(!sealOn(id))return null;const x={...STAMP,...known(lastStamp()),...("mushaf" in s.dataset?{spot:"tc",size:230,free:false}:{})};return "mushaf" in s.dataset?strip(x):x}
 let line=Promise.resolve();
 async function paint(s){const f=s.querySelector("[data-f]").dataset.f,img=s.querySelector("img"),c=toneOf(s).toLowerCase(),seal=sealOf(s),key=c+(seal?JSON.stringify(seal):"");if(s.tone===key)return;s.tone=key;F[f]=null;let k;
   try{if(c===BG.toLowerCase()&&!seal)k=await(await fetch(f+"?v="+TODAY)).blob();
-    else{const i=await pic(f.replace(".png",".webp")+"?v="+TODAY),v=document.createElement("canvas"),x=v.getContext("2d");v.width=1080;v.height=1920;if(seal){await sealMaps();await document.fonts.ready}if(s.tone!==key)return;
+    else{const i=await pic(f.replace(".png",".webp")+"?v="+TODAY),v=document.createElement("canvas"),x=v.getContext("2d");v.width=1080;v.height=1920;if(seal)await document.fonts.ready;if(s.tone!==key)return;
       x.drawImage(i,0,1920,1080,1920,0,0,1080,1920);x.globalCompositeOperation="multiply";x.fillStyle=c;x.fillRect(0,0,1080,1920);x.globalCompositeOperation="lighter";x.drawImage(i,0,0,1080,1920,0,0,1080,1920);x.globalCompositeOperation="source-over";
       if(seal)await(line=line.catch(()=>{}).then(async()=>{stamp=seal;await tint();press(x,place(+s.dataset.under||260,0,"mushaf" in s.dataset))}));k=await new Promise(ok=>{let d=false;const g=z=>{if(!d&&z){d=true;ok(z)}};v.toBlob(g,"image/png");setTimeout(()=>{if(!d)fetch(v.toDataURL()).then(r=>r.blob()).then(g)},900)})}
     if(s.tone!==key)return;F[f]=new File([k],f,{type:"image/png"});if(s.u)URL.revokeObjectURL(s.u);s.u=URL.createObjectURL(k);img.src=s.u}
@@ -594,7 +595,7 @@ let last=0;try{last=+sessionStorage.getItem(K)||0}catch(e){}if(T.length)show(T[l
 def site(items, errors):
     def sec(n, t, f, when, data):
         # البطاقات الثابتة كالمصحف لا يُعدل نصها، ويضاف إليها الختم فقط
-        stamp = {"id": f"{today}-{f.split('-')[0]}.png", "day": DAY, "image": f, "under": UNDER.get(f, 0), **({"stamp": {"spot": "tc", "size": 230, "free": False}} if t == "المصحف" else {})}
+        stamp = {"id": f"{today}-{f.split('-')[0]}.png", "day": DAY, "image": f, "under": UNDER.get(f, 0), **({"stamp": {"spot": "tc", "size": 230, "free": False, "strip": True}} if t == "المصحف" else {})}
         edit = f'<a href="edit.html#d={urllib.parse.quote(json.dumps(stamp, ensure_ascii=False))}">غيّر اللون</a>'
         if data:
             edit = f'<a href="edit.html#d={urllib.parse.quote(json.dumps({k: data.get(k, "") for k in ("id", "day", "topic", "title", "text", "source", "foot")}, ensure_ascii=False))}">تعديل</a>'
@@ -625,7 +626,7 @@ a.t{{display:inline;padding:0;border:0;font:inherit;font-weight:700;text-decorat
 <details id="seals"><summary>الختم على البطاقات</summary><div class="two three" role="group" aria-label="أين يظهر الختم"><button type="button" data-mode="none">لا يظهر</button><button type="button" data-mode="today">بطاقات اليوم</button><button type="button" data-mode="always">كل الأيام</button></div><p id="sealtip"></p><div id="picks" role="group" aria-label="البطاقات التي عليها ختم"></div></details>
 <details id="tones"><summary>ألوان البطاقات</summary><div class="two" role="group" aria-label="على ماذا يطبق اللون"><button type="button" data-all="1">كل بطاقات {DAYS[DAY]}</button><button type="button" data-all="0">هذه البطاقة فقط</button></div>
 <div class="sw" id="sw"><input type="color" id="free" aria-label="لون آخر"></div><button type="button" id="plain">اللون الأصلي</button><p id="tip" role="status"></p></details>
-<script>const SEALSRC="seal.webp";{KIT}
+<script>const SEALS={SEAL_LIST};{KIT}
 {SITE_JS.replace("@DAY@", str(DAY)).replace("@BG@", BG).replace("@TODAY@", str(today)).replace("@MORNING@", morning).replace("@TONES@", json.dumps(TONES, ensure_ascii=False))}</script></html>"""
 
 
@@ -703,7 +704,8 @@ if __name__ == "__main__":
                 print("خطأ في", name, repr(e))
         br.close()
     shutil.copy(HERE / "edit.html", OUT / "edit.html")
-    (OUT / "seal.webp").write_bytes(SEAL_MAP)
+    for k, v in SEALS.items():
+        (OUT / f"seal-{k}.webp").write_bytes(base64.b64decode(v["src"].split(",")[1]))
     (OUT / "index.html").write_text(site(items, errors), encoding="utf8")
     with open(HERE / "log.txt", "a", encoding="utf8") as f:
         f.write(f"{today} | صفحة {PAGE} | آية {note} | بطاقات {len(items)}{' | أخطاء ' + str(len(errors)) if errors else ''}\n")
