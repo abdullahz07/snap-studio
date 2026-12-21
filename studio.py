@@ -583,7 +583,18 @@ let wait;$("free").oninput=()=>{clearTimeout(wait);wait=setTimeout(()=>choose($(
 document.querySelectorAll("[data-all]").forEach(x=>x.onclick=()=>{all=x.dataset.all==="1";tones()});
 let calm;addEventListener("storage",e=>{if(/^snap-(days|cards|stamp|seal|seal-cards)$/.test(e.key)){clearTimeout(calm);calm=setTimeout(tones,300)}});
 async function go(n){const files=n.map(k=>F[k]).filter(Boolean);if(files.length<n.length)return alert("انتظر ثانية حتى تكتمل الصور");
-if(navigator.canShare&&navigator.canShare({files}))try{await navigator.share({files})}catch(e){}else alert("اضغط مطولاً على الصورة واحفظها")}
+inOrder(files,"اضغط مطولاً على الصورة واحفظها")}
+// المشاركة بالترتيب: الجوال يرسل الملفات المتعددة بترتيب غير مضمون، فتُشارك بطاقة بطاقة
+function inOrder(files,fail){const one=async f=>{if(!(navigator.canShare&&navigator.canShare({files:[f]}))){alert(fail);return false}try{await navigator.share({files:[f]});return true}catch(e){if(e.name==="NotAllowedError")alert("الملف جاهز، اضغط الرقم مرة ثانية");else if(e.name!=="AbortError")alert(fail);return false}};
+  if(files.length<2)return one(files[0]);const old=document.getElementById("inorder");if(old)old.remove();
+  const o=document.createElement("div"),p=document.createElement("p"),g=document.createElement("div"),x=document.createElement("button");o.id="inorder";o.setAttribute("role","dialog");o.setAttribute("aria-label","مشاركة البطاقات بالترتيب");
+  o.style.cssText="position:fixed;left:0;right:0;bottom:0;z-index:50;background:#1d2724;color:#fff;padding:16px 16px calc(16px + env(safe-area-inset-bottom,0px));border-radius:18px 18px 0 0;box-shadow:0 -8px 30px rgba(0,0,0,.5);font:16px/1.6 Alexandria,system-ui,sans-serif;max-height:70vh;overflow:auto;direction:rtl;text-align:right";
+  p.style.margin="0 0 12px";p.textContent="حتى تنزل بالترتيب، شاركها واحدة واحدة: اضغط 1 وانشرها، ثم ارجع واضغط 2، وهكذا.";
+  g.style.cssText="display:grid;grid-template-columns:repeat(auto-fill,minmax(60px,1fr));gap:8px;margin-bottom:12px";
+  const B=files.map((f,i)=>{const b=document.createElement("button");b.type="button";b.textContent=i+1;b.setAttribute("aria-label","شارك البطاقة "+(i+1));b.style.cssText="min-height:56px;border:0;border-radius:12px;font:800 20px Alexandria,system-ui,sans-serif;cursor:pointer";b.onclick=async()=>{if(await one(f)){b.dataset.done=1;b.textContent="✓"+(i+1);mark()}};return b});
+  const mark=()=>{const n=B.findIndex(b=>!b.dataset.done);B.forEach((b,i)=>{b.style.background=i===n?"#F2C14E":b.dataset.done?"rgba(255,255,255,.07)":"rgba(255,255,255,.16)";b.style.color=i===n?"#1c2230":"#fff"});if(n<0)p.textContent="تمت مشاركة كل البطاقات بالترتيب."};
+  x.type="button";x.textContent="إغلاق";x.style.cssText="width:100%;min-height:48px;border:2px solid rgba(255,255,255,.5);border-radius:12px;background:none;color:#fff;font:700 16px Alexandria,system-ui,sans-serif;cursor:pointer";x.onclick=()=>o.remove();
+  g.append(...B);o.append(p,g,x);document.body.append(o);mark();B[0].focus()}
 b.forEach(x=>x.onclick=()=>go([x.dataset.f]));document.querySelector(".all").onclick=()=>go(@MORNING@);
 // لسان لكل بطاقة، ويتذكر آخر بطاقة فتحتها اليوم حتى بعد الرجوع من التعديل
 function show(i){at=i;T.forEach((t,n)=>{t.setAttribute("aria-selected",n===i);t.tabIndex=n===i?0:-1;S[n].hidden=n!==i});

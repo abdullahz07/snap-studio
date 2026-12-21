@@ -26,7 +26,8 @@ button.clear{background:none;border:2px solid rgba(255,255,255,.4);font-size:16p
 .box{background:rgba(255,255,255,.08);border-radius:14px;padding:4px 14px 16px;margin-top:18px}
 input[type=range]{width:100%;accent-color:#fff;height:32px;display:block}
 .file{display:block;text-align:center;background:rgba(255,255,255,.14);border-radius:12px;padding:13px;margin:0;position:relative}
-.file input{position:absolute;inset:0;opacity:0;width:100%}.file small{display:block;font-size:14px;opacity:.85}
+.file input{position:absolute;inset:0;opacity:0;width:100%}.sndpick{display:grid;grid-template-columns:1fr 1fr;gap:10px}.sndpick .file{font:700 16px Alexandria,system-ui;color:#fff;border:0;cursor:pointer;line-height:1.4}
+#sndlist{border:0;border-radius:16px;background:#22302c;color:#fff;width:min(92vw,460px);padding:14px}#sndlist::backdrop{background:rgba(0,0,0,.6)}#sndrows{display:grid;gap:8px;margin-bottom:10px;max-height:60vh;overflow:auto}#sndrows button{text-align:right;font:500 16px Alexandria,system-ui;background:rgba(255,255,255,.12);color:#fff;border:0;border-radius:12px;padding:12px;min-height:48px;cursor:pointer}.file small{display:block;font-size:14px;opacity:.85}
 #album{margin-top:14px;display:grid;gap:12px}#album h3{font-size:18px;margin:0}#album .r{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}#album .r button{font-size:14px;padding:8px 4px;min-height:44px}
 #album .pic{display:grid;grid-template-columns:72px 1fr;gap:12px;align-items:start;background:rgba(0,0,0,.18);border-radius:12px;padding:10px}#album .pic img{width:72px;height:96px;object-fit:cover;border-radius:8px}
 #album .nums{display:flex;flex-wrap:wrap;gap:6px}#album .nums button{width:44px;height:44px;min-height:0;padding:0;border-radius:50%;font-weight:700;background:rgba(255,255,255,.16);color:#fff;border:0}
@@ -66,12 +67,20 @@ input[type=range]{width:100%;accent-color:#fff;height:32px;display:block}
 <label for="zoom">تكبير الصورة</label><input type="range" id="zoom" min="100" max="300">
 <label for="px">تحريك يمين ويسار</label><input type="range" id="px" min="0" max="100" dir="ltr">
 <label for="py">تحريك أعلى وأسفل</label><input type="range" id="py" min="0" max="100" dir="ltr">
-<div id="vtools" hidden>
+<button id="nophoto" class="clear" type="button">إزالة الصورة أو الفيديو</button>
+</div>
+<fieldset id="soundbox"><legend>صوت (اختياري)</legend>
+<div class="sndpick"><label class="file"><span>من جوالك</span><small>صوت، أو فيديو يؤخذ صوته</small><input type="file" id="snd" accept="audio/*,video/*,.mp3,.m4a,.wav,.aac" data-lib="1"></label><button type="button" class="file" id="mysnd">من أصواتي<small>ما حفظته في لسان الصوت</small></button></div>
+<div id="sndon" hidden><p id="sndname" style="font-weight:700;margin:12px 0 8px"></p><button type="button" id="sndplay" class="clear" style="margin:0 0 12px">▶ استمع</button>
+<label for="sndvol">علو الصوت: <span id="sndv"></span></label><input type="range" id="sndvol" min="0" max="150" step="5">
+<div class="fit" role="group" aria-label="صوت المقطع" id="sndmix" hidden><button type="button" data-mix="1">مع صوت المقطع</button><button type="button" data-mix="0">بدل صوت المقطع</button></div>
+<button type="button" id="nosnd" class="clear">إزالة الصوت</button></div>
+<p id="sndtip" style="font-size:15px;margin:10px 0 0">مع الصوت تصير البطاقة فيديو، والصوت يكمل من بطاقة لأخرى.</p></fieldset>
+<div id="vtools" class="box" hidden>
 <label for="vlen">مدة الفيديو</label><select id="vlen"><option value="0" selected>حسب طول النص</option><option value="10">10 ثوانٍ</option><option value="15">15 ثانية</option><option value="30">30 ثانية</option><option value="60">60 ثانية</option></select>
 <label for="vq">الجودة</label><select id="vq"><option value="720" selected>سريع</option><option value="1080">أعلى جودة (أبطأ)</option></select>
 </div>
-<button id="nophoto" class="clear" type="button">إزالة الصورة أو الفيديو</button>
-</div>
+<dialog id="sndlist" aria-label="أصواتي"><div id="sndrows"></div><button type="button" id="sndclose" class="clear">رجوع</button></dialog>
 <fieldset id="tonebox"><legend>لون البطاقة</legend><div class="fit" role="group" aria-label="على ماذا يطبق اللون" style="margin-bottom:14px"><button type="button" data-wide="1" id="widename">كل بطاقات اليوم</button><button type="button" data-wide="0">هذه البطاقة فقط</button></div>
 <div class="sw" id="tones"><input type="color" id="tonepick" aria-label="لون آخر للبطاقة"></div><p id="tonetip" role="status" style="font-size:15px;margin-top:10px"></p><button type="button" class="clear" id="toneplain">اللون الأصلي</button></fieldset>
 <fieldset id="sealbox"><legend>الختم</legend><div class="fit" role="group" aria-label="الختم"><button type="button" data-on="0">بدون ختم</button><button type="button" data-on="1">مع ختم</button></div></fieldset>
@@ -247,7 +256,7 @@ const $=id=>document.getElementById(id);
 const m=document.createElement("canvas").getContext("2d");
 const body=s=>`${look.bold?700:400} ${s}px ${look.font?look.font+", ":""}Alx, system-ui, sans-serif`;
 const font=(w,s)=>`${w} ${s}px Alx, system-ui, sans-serif`;
-let origin=null, dirty=false, day=new Date().getDay(), files=[], urls=[], job=0, timer, photo=null, look={...LOOK}, layers=null, movie=null, filming=false;
+let origin=null, dirty=false, day=new Date().getDay(), files=[], urls=[], job=0, timer, photo=null, look={...LOOK}, layers=null, movie=null, filming=false, snd=null;
 
 /* ---- لون البطاقة: لونها الخاص إن وُجد، ثم لون اليوم الذي اخترته، ثم الأصلي ---- */
 const bag={get:k=>{try{return JSON.parse(localStorage.getItem(k))||{}}catch(e){return{}}},set:(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
@@ -416,7 +425,7 @@ async function draw(){
   raws=pages.map(p=>p.raw);{let n=0;gaps=raws.map(q=>{const a=Math.max(n,v.text.indexOf(q,n)),g=v.text.slice(n,a);n=a+q.length;return g.includes("\n")?"\n":" "})}
   boxes=v.text?bx:[];
   const full=want&&files&&made.length>want;want=0;deliver(made,bare,spot);showCut();showAlbum();if(quick&&!(photo&&photo.el)){clearTimeout(timer);timer=setTimeout(draw,2600)}
-  $("info").textContent=photo&&photo.el?(files.length>1?"النص على "+files.length+" بطاقات فيديو، مدتها "+spans().join("، ")+" ثانية، وكل بطاقة تكمل المقطع من حيث توقفت السابقة"+(photo.el.duration<spans().reduce((a,b)=>a+b,0)?"، ويُعاد المقطع من أوله إذا انتهى":"")+". اضغط على أي كلمة لتنقلها، ثم اضغط تجهيز الفيديو":"هذه معاينة. اضغط تجهيز الفيديو ليتحرك المقطع. مدته "+spans()[0]+" ثانية"+(photo.el.duration<spans()[0]-.3?"، ويُعاد المقطع من أوله حتى يكملها":photo.el.duration>spans()[0]+.5?"، من أول المقطع":"")):full?"لم تتسع البطاقة لكل النص، فانتقل الباقي إلى بطاقة بعدها. صغّر الحجم لتتسع":files.length>1?`النص على ${files.length===2?"بطاقتين":files.length+" بطاقات"}. اضغط على أي كلمة في البطاقة لتنقلها إلى التالية أو السابقة`:boxes.length&&!design?"اضغط على النص في البطاقة لتنسيقه":"البطاقة"}
+  $("info").textContent=photo&&photo.el?(files.length>1?"النص على "+files.length+" بطاقات فيديو، مدتها "+spans().join("، ")+" ثانية، وكل بطاقة تكمل المقطع من حيث توقفت السابقة"+(photo.el.duration<spans().reduce((a,b)=>a+b,0)?"، ويُعاد المقطع من أوله إذا انتهى":"")+". اضغط على أي كلمة لتنقلها، ثم اضغط تجهيز الفيديو":"هذه معاينة. اضغط تجهيز الفيديو ليتحرك المقطع. مدته "+spans()[0]+" ثانية"+(photo.el.duration<spans()[0]-.3?"، ويُعاد المقطع من أوله حتى يكملها":photo.el.duration>spans()[0]+.5?"، من أول المقطع":"")):full?"لم تتسع البطاقة لكل النص، فانتقل الباقي إلى بطاقة بعدها. صغّر الحجم لتتسع":files.length>1?`النص على ${files.length===2?"بطاقتين":files.length+" بطاقات"}. اضغط على أي كلمة في البطاقة لتنقلها إلى التالية أو السابقة`:boxes.length&&!design?"اضغط على النص في البطاقة لتنسيقه":"البطاقة";if(snd&&!(photo&&photo.el)&&files.length)$("info").textContent="مع الصوت "+(files.length>1?"تصير كل بطاقة فيديو، مددها "+spans().join("، "):"تصير البطاقة فيديو مدته "+spans()[0])+" ثانية. اضغط تجهيز الفيديو"}
 // بطاقة جاهزة كصورة، مثل المصحف: لا يتغير فيها شيء، ويضاف الختم فقط
 async function drawImage(id){
   if(dirty)try{localStorage.setItem(KEY,JSON.stringify({text:" ",day,stamp}))}catch(e){}
@@ -426,7 +435,7 @@ async function drawImage(id){
   if(tone()!==COLORS[day].toLowerCase()&&/\.png$/.test(origin.image))try{dye(c,await load("card",origin.image.replace(".png",".webp")+"?v="+encodeURIComponent(origin.id)),0,[0,0],[0,1920],1080,1920,0,0,tone())}catch(e){c.drawImage(base,0,0,1080,1920)}
   else c.drawImage(base,0,0,1080,1920);let bare=null,spot=null;
   if(stamp.on){spot=place(origin.under||0,0,true);if(stamp.free){bare=document.createElement("canvas");bare.width=540;bare.height=960;bare.getContext("2d").drawImage(k,0,0,540,960)}press(c,spot)}
-  const b=await shoot(k,"image/png");if(id!==job)return;boxes=[];deliver([b],bare,spot);$("info").textContent=stamp.on?"البطاقة مع الختم":"البطاقة"}
+  const b=await shoot(k,"image/png");if(id!==job)return;boxes=[];deliver([b],bare,spot);$("info").textContent=stamp.on?"البطاقة مع الختم":"البطاقة";if(snd&&files.length)$("info").textContent="مع الصوت تصير البطاقة فيديو مدته "+spans()[0]+" ثانية. اضغط تجهيز الفيديو"}
 let base=null;
 function deliver(made,bare,spot){
   const hold=$("out");hold.style.minHeight=hold.offsetHeight+"px"; // حتى لا تقفز الصفحة عند تبديل الصورة
@@ -522,7 +531,7 @@ function showLook(){
   for(const k of ["shade","zoom","px","py"])$(k).value=look[k];$("sv").textContent=look.shade?look.shade+"%":"بدون";
   document.querySelectorAll("[data-fit]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.fit===look.fit));
   $("tfont").value=look.font;$("tbold").setAttribute("aria-pressed",!!look.bold);document.querySelectorAll("[data-al]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.al===(look.align||(photo?"right":"center"))));
-  $("tools").hidden=!photo&&!album.length;$("vtools").hidden=!(photo&&photo.el);$("fname").textContent=album.length?"تغيير الصور":photo?(photo.el?"تغيير الفيديو":"تغيير الصورة"):"اختر من جوالك";$("fsub").hidden=!!(photo||album.length);showAlbum()}
+  $("tools").hidden=!photo&&!album.length;$("vtools").hidden=!(photo&&photo.el||snd);$("fname").textContent=album.length?"تغيير الصور":photo?(photo.el?"تغيير الفيديو":"تغيير الصورة"):"اختر من جوالك";$("fsub").hidden=!!(photo||album.length);showAlbum();showSnd()}
 INK.forEach(([n,c])=>{const b=document.createElement("button");b.type="button";b.dataset.c=c;b.style.background=c;b.setAttribute("aria-label",n);
   b.onclick=()=>tune({ink:c});$("colors").insertBefore(b,$("pick"))});
 $("pick").oninput=()=>tune({ink:$("pick").value});
@@ -531,7 +540,7 @@ document.querySelectorAll("[data-al]").forEach(b=>b.onclick=()=>tune({align:b.da
 $("tplain").onclick=()=>tune({...Object.fromEntries(TKEYS.map(k=>[k,LOOK[k]])),ink:LOOK.ink});
 document.querySelectorAll("[data-fit]").forEach(b=>b.onclick=()=>{Object.assign(look,{fit:b.dataset.fit,zoom:100,px:50,py:50});showLook();later()});
 $("nophoto").onclick=()=>{if(filming)return;drop();album=[];pin=[];showLook();later()};
-const label=()=>{$("share").textContent=photo&&photo.el?(movie?"مشاركة الفيديو":"تجهيز الفيديو"):"مشاركة"};
+const label=()=>{$("share").textContent=photo&&photo.el||snd?(movie?"مشاركة الفيديو":"تجهيز الفيديو"):"مشاركة"};
 function drop(){if(photo&&photo.el){photo.el.pause();URL.revokeObjectURL(photo.el.src);photo.el.remove();if(photo.ac)photo.ac.close()}photo=null;layers=movie=null}
 async function openVideo(f){
   const v=document.createElement("video");v.playsInline=true;v.muted=true;v.preload="auto";v.src=URL.createObjectURL(f);
@@ -546,7 +555,7 @@ $("photo").onchange=async()=>{const F=[...$("photo").files];$("photo").value="";
     else{const u=URL.createObjectURL(f),i=new Image();i.src=u;await i.decode();const k=Math.min(1,2400/Math.max(i.naturalWidth,i.naturalHeight)),c=document.createElement("canvas");
       c.width=Math.round(i.naturalWidth*k);c.height=Math.round(i.naturalHeight*k);c.getContext("2d").drawImage(i,0,0,c.width,c.height);URL.revokeObjectURL(u);next=c}
     drop();album=[];pin=[];photo=next;Object.assign(look,{zoom:100,px:50,py:50,fit:photo.width/photo.height>.8?"full":"fill"});showLook();later()}
-  catch(e){alert(isV?"لم يُفتح هذا المقطع، جرّب مقطعًا غيره":"لم تُفتح هذه الصورة، جرّب صورة غيرها")}};
+  catch(e){console.error(e);alert(isV?"لم يُفتح هذا المقطع، جرّب مقطعًا غيره":"لم تُفتح هذه الصورة، جرّب صورة غيرها")}};
 
 // عدة صور: كل بطاقة تأخذ صورة، عشوائيًا أو بالترتيب، أو تختار أنت رقم البطاقة تحت كل صورة
 let album=[],pin=[],pinMode="random";
@@ -579,45 +588,49 @@ function showAlbum(){const A=$("album");A.hidden=!album.length||design||!!(origi
 
 // مدة كل بطاقة فيديو: المختارة، أو وقت قراءة نصها (كلمتان ونصف في الثانية، من 6 إلى 60 ثانية)
 function spans(){const per=+$("vlen").value;return (raws.length?raws:[""]).map(t=>per||Math.min(60,Math.max(6,Math.round(t.split(/\s+/).filter(Boolean).length/2.5+2))))}
+// يبدّل ما يُعرض في المعاينة، ويُبقي مربع التنسيق في مكانه
+function stage(...E){const o=$("out");open=null;fmt.hidden=true;[...o.children].forEach(e=>{if(e!==fmt&&!/^(fr|wd)$/.test(e.className))e.remove()});o.prepend(...E)}
 function finish(blob,mt,note){const B=Array.isArray(blob)?blob:[blob],ext=mt.includes("mp4")?"mp4":"webm";
   if(B.some(b=>b.size<5000))throw new Error("الملف الناتج فارغ");
   files=B.map((b,i)=>new File([b],"mawdoo"+(B.length>1?"-"+(i+1):"")+"."+ext,{type:mt}));movie=files[0];
   urls.forEach(u=>URL.revokeObjectURL(u));urls=B.map(b=>URL.createObjectURL(b));
-  $("out").replaceChildren(...urls.map(u=>{const o=document.createElement("video");o.src=u;o.controls=o.playsInline=true;o.preload="metadata";return o}));
+  stage(...urls.map(u=>{const o=document.createElement("video");o.src=u;o.controls=o.playsInline=true;o.preload="metadata";return o}));
   const mb=(B.reduce((t,b)=>t+b.size,0)/1048576).toFixed(1);
   $("info").textContent=(B.length>1?`${B.length} بطاقات فيديو جاهزة (${mb} ميجا)`:`الفيديو جاهز (${mb} ميجا)`)+`${note||""}. ${B.length>1?"شغّلها وتأكد منها، ثم شاركها":"شغّله وتأكد منه، ثم شاركه"}`}
 
 // الطريقة الأساسية: يعالج المقطع لقطة لقطة، فلا تسقط لقطة مهما كان الجوال بطيئًا، وينسخ الصوت كما هو
 async function film(){
-  if(!layers||!layers.length){alert("انتظر ثانية حتى تكتمل المعاينة");return}
-  if(!window.VideoEncoder||!window.VideoDecoder)return filmLive();
+  const V=!!(photo&&photo.el);if(V&&(!layers||!layers.length)){alert("انتظر ثانية حتى تكتمل المعاينة");return}
+  if(!window.VideoEncoder||!window.VideoDecoder){if(!V){alert("هذا الجوال لا يقدر يحول البطاقة مع الصوت إلى فيديو. حدّث نظام الجوال");return}return filmLive()}
   filming=true;open=null;showFmt();$("share").disabled=true;let wake;
   try{
     try{wake=await navigator.wakeLock.request("screen")}catch(e){}
     $("info").textContent="يبدأ تجهيز الفيديو...";
-    const t0=performance.now(),q=+$("vq").value/1080,D=spans(),dur=photo.el.duration||D[0],out=[];let n=0,note="",from=0;
-    for(const [i,L] of layers.entries()){
+    const t0=performance.now(),q=+$("vq").value/1080,D=spans(),dur=V?photo.el.duration||D[0]:1,out=[];let n=0,note="",from=0;
+    if(!V){const pics=files.slice();for(const [i,f] of pics.entries()){const len=D[i]||D[D.length-1],r=await picture(f,i,len,q,p=>{$("info").textContent="يجهز الفيديو"+(pics.length>1?" (البطاقة "+(i+1)+" من "+pics.length+")":"")+" "+Math.min(99,Math.round(p*100))+"%، أبق الصفحة مفتوحة"});out.push(r.blob);n+=r.n;note=r.note}}
+    else for(const [i,L] of layers.entries()){
       // البطاقة التالية تأخذ الجزء التالي، وإذا انتهى المقطع تبدأ من أوله
-      if(from>dur-.5)from=0;const start=from,len=D[i]||D[D.length-1];from=(from+len)%dur;const r=await clip(L,start,len,q,p=>{$("info").textContent="يجهز الفيديو"+(layers.length>1?" (البطاقة "+(i+1)+" من "+layers.length+")":"")+" "+Math.min(99,Math.round(p*100))+"%، أبق الصفحة مفتوحة"});
+      if(from>dur-.5)from=0;const start=from,len=D[i]||D[D.length-1];from=(from+len)%dur;const r=await clip(L,i,start,len,q,p=>{$("info").textContent="يجهز الفيديو"+(layers.length>1?" (البطاقة "+(i+1)+" من "+layers.length+")":"")+" "+Math.min(99,Math.round(p*100))+"%، أبق الصفحة مفتوحة"});
       if(!r){if(layers.length===1){filming=false;return await filmLive()}throw new Error("نوع المقطع غير مدعوم")}
       out.push(r.blob);n+=r.n;note=r.note}
     finish(out,"video/mp4",note);
-    $("info").textContent+=` [${Math.round((performance.now()-t0)/1000)} ث لمعالجة ${n} لقطة، الأصل ${photo.width}×${photo.height}]`}
+    $("info").textContent+=` [${Math.round((performance.now()-t0)/1000)} ث لمعالجة ${n} لقطة${V?"، الأصل "+photo.width+"×"+photo.height:""}]`}
   catch(e){alert("لم يكتمل تجهيز الفيديو: "+(e.message||e.name));filming=false;draw()}
   finally{filming=false;$("share").disabled=false;if(wake)wake.release().catch(()=>{});label()}}
 // المقطع أقصر من البطاقة: يُعاد من أوله حتى يكمل مدتها، والصوت كذلك
 let aacReady=null;
 const aac=()=>aacReady??=(async()=>{if(await MB.canEncodeAudio("aac",{numberOfChannels:2,sampleRate:48000,bitrate:128e3}))return true;
   try{await new Promise((ok,no)=>{const s=document.createElement("script");s.src="/snap/aac.js";s.onload=ok;s.onerror=no;document.head.append(s)});MediabunnyAacEncoder.registerAacEncoder();return true}catch(e){aacReady=null;return false}})();
-async function loop(input,vt,at,layer,P,start,len,full,tell){const {k,c,zones,x0,y0,x1,y1,x,y,w,h,q,OW,OH}=P;
+async function loop(input,vt,at,layer,P,card,start,len,full,tell){const {k,c,zones,x0,y0,x1,y1,x,y,w,h,q,OW,OH}=P;
   const rate=q<1?5e6:8e6,codec=await MB.getFirstEncodableVideoCodec(["avc","vp9","vp8"],{width:OW,height:OH,bitrate:rate});if(!codec)throw new Error("المتصفح لا يقدر ينتج فيديو");
   // الصوت: يُقرأ كله مرة واحدة ثم يُكرر بنفس ترتيب الصورة
-  let sound=null,note=at?"":"، والمقطع الأصلي بدون صوت";
-  if(at&&await at.canDecode()&&await aac()){const L=[];let n=0,sr=48000;for await(const b of new MB.AudioBufferSink(at).buffers()){L.push(b.buffer);n+=b.buffer.length;sr=b.buffer.sampleRate}
+  let sound=null,note=at||snd?"":"، والمقطع الأصلي بدون صوت";const can=(at||snd)&&await aac();
+  if(at&&can&&!(snd&&!snd.mix)&&await at.canDecode()){const L=[];let n=0,sr=48000;for await(const b of new MB.AudioBufferSink(at).buffers()){L.push(b.buffer);n+=b.buffer.length;sr=b.buffer.sampleRate}
     if(n){const src=new AudioBuffer({length:n,numberOfChannels:2,sampleRate:sr});let p=0;for(const b of L){for(let ch=0;ch<2;ch++)src.copyToChannel(b.getChannelData(Math.min(ch,b.numberOfChannels-1)),ch,p);p+=b.length}
       const T=Math.round(len*sr);sound=new AudioBuffer({length:T,numberOfChannels:2,sampleRate:sr});let o=0,from=Math.min(n-1,Math.round(start*sr));
       while(o<T){const m=Math.min(n-from,T-o);for(let ch=0;ch<2;ch++)sound.copyToChannel(src.getChannelData(ch).subarray(from,from+m),ch,o);o+=m;from=0}}}
-  else if(at)note="، لكن صوت المقطع غير مدعوم فخرج صامتًا";
+  else if(at&&!can)note="، لكن صوت المقطع غير مدعوم فخرج صامتًا";
+  if(snd)if(can)sound=await withSound(card,len,sound);else note="، لكن هذا الجوال لا يقدر يضيف الصوت";
   const target=new MB.BufferTarget(),output=new MB.Output({format:new MB.Mp4OutputFormat({fastStart:"in-memory"}),target}),vs=new MB.CanvasSource(k,{codec,bitrate:rate,keyFrameInterval:2}),as=sound?new MB.AudioBufferSource({codec:"aac",bitrate:128e3}):null;
   output.addVideoTrack(vs,{frameRate:30});if(as)output.addAudioTrack(as);await output.start();
   const sw=Math.round(Math.min(w*q,vt.displayWidth||w*q)/2)*2||2,sh=Math.round(Math.min(h*q,vt.displayHeight||h*q)/2)*2||2;let n=0;
@@ -631,13 +644,48 @@ async function loop(input,vt,at,layer,P,start,len,full,tell){const {k,c,zones,x0
   const audio=async()=>{if(!as)return;for(let p=0;p<sound.length;p+=sound.sampleRate){const m=Math.min(sound.sampleRate,sound.length-p),b=new AudioBuffer({length:m,numberOfChannels:2,sampleRate:sound.sampleRate});for(let ch=0;ch<2;ch++)b.copyToChannel(sound.getChannelData(ch).subarray(p,p+m),ch);await as.add(b)}as.close()};
   await Promise.all([video(),audio()]);await output.finalize();
   return {blob:new Blob([target.buffer],{type:"video/mp4"}),n,note}}
+// الصوت المضاف: يكمل من بطاقة لأخرى، ويُعاد من أوله إذا انتهى، ويُخلط مع صوت المقطع أو يحل محله
+async function withSound(card,len,base){const SR=48000,o=new OfflineAudioContext(2,Math.max(1,Math.round(len*SR)),SR),D=spans();let off=0;for(let j=0;j<card;j++)off+=D[j]||D[D.length-1];
+  if(base){const b=o.createBufferSource();b.buffer=base;b.connect(o.destination);b.start(0)}
+  const s=o.createBufferSource(),g=o.createGain(),v=snd.vol/100,f=Math.min(.4,len/4);s.buffer=snd.buf;s.loop=true;g.gain.setValueAtTime(0,0);g.gain.linearRampToValueAtTime(v,.05);g.gain.setValueAtTime(v,len-f);g.gain.linearRampToValueAtTime(card<D.length-1?v:0,len);
+  s.connect(g).connect(o.destination);s.start(0,off%snd.buf.duration);return o.startRendering()}
+// بطاقة صورة أو نص مع الصوت: الصورة ثابتة طول المدة
+async function picture(file,card,len,q,tell){const OW=Math.round(1080*q),OH=Math.round(1920*q),k=document.createElement("canvas");k.width=OW;k.height=OH;
+  const c=k.getContext("2d",{alpha:false}),bmp=await createImageBitmap(file);c.imageSmoothingQuality="high";c.drawImage(bmp,0,0,OW,OH);bmp.close&&bmp.close();stage(k);
+  const codec=await MB.getFirstEncodableVideoCodec(["avc","vp9","vp8"],{width:OW,height:OH,bitrate:3e6});if(!codec)throw new Error("المتصفح لا يقدر ينتج فيديو");
+  const can=await aac(),sound=can?await withSound(card,len,null):null,target=new MB.BufferTarget(),output=new MB.Output({format:new MB.Mp4OutputFormat({fastStart:"in-memory"}),target}),
+    vs=new MB.CanvasSource(k,{codec,bitrate:3e6,keyFrameInterval:2}),as=sound?new MB.AudioBufferSource({codec:"aac",bitrate:128e3}):null;
+  output.addVideoTrack(vs,{frameRate:5});if(as)output.addAudioTrack(as);await output.start();let n=0;
+  await Promise.all([(async()=>{for(let t=0;t<len-.001;t+=.2){await vs.add(t,Math.min(.2,len-t));n++;tell(t/len)}vs.close()})(),(async()=>{if(!as)return;for(let p=0;p<sound.length;p+=48000){const m=Math.min(48000,sound.length-p),b=new AudioBuffer({length:m,numberOfChannels:2,sampleRate:48000});for(let ch=0;ch<2;ch++)b.copyToChannel(sound.getChannelData(ch).subarray(p,p+m),ch);await as.add(b)}as.close()})()]);
+  await output.finalize();return {blob:new Blob([target.buffer],{type:"video/mp4"}),n,note:can?"":"، لكن هذا الجوال لا يقدر يضيف الصوت"}}
+// اختيار الصوت: من الجوال، أو من أصواتي في لسان الصوت
+let hear=null;const stopHear=()=>{if(hear){try{hear.stop()}catch(e){}hear.context.close().catch(()=>{});hear=null}$("sndplay").textContent="▶ استمع"};
+function noSound(){stopHear();snd=null;showSnd()}
+function showSnd(){const on=!!snd;$("sndon").hidden=!on;if(on){$("sndname").textContent="🎵 "+snd.name+" ("+Math.round(snd.buf.duration)+" ثانية)";$("sndvol").value=snd.vol;$("sndv").textContent=snd.vol+"%";
+    $("sndmix").hidden=!(photo&&photo.el);document.querySelectorAll("[data-mix]").forEach(b=>b.setAttribute("aria-pressed",(b.dataset.mix==="1")===snd.mix))}
+  $("vtools").hidden=!(photo&&photo.el||snd);label()}
+async function hearOf(blob){const data=await blob.arrayBuffer();try{return await new OfflineAudioContext(2,1,48000).decodeAudioData(data.slice(0))}catch(e){}
+  const input=new MB.Input({formats:MB.ALL_FORMATS,source:new MB.BlobSource(blob)});try{const t=await input.getPrimaryAudioTrack();if(!t||!await t.canDecode())return null;const L=[];let n=0;for await(const w of new MB.AudioBufferSink(t).buffers()){L.push(w.buffer);n+=w.buffer.length}if(!n)return null;
+    const b=new AudioBuffer({length:n,numberOfChannels:2,sampleRate:L[0].sampleRate});let p=0;for(const q of L){for(let ch=0;ch<2;ch++)b.copyToChannel(q.getChannelData(Math.min(ch,q.numberOfChannels-1)),ch,p);p+=q.length}return b}finally{try{input.dispose()}catch(e){}}}
+async function useSound(blob,name){if(filming)return;$("sndtip").textContent="يفتح الصوت...";const buf=await hearOf(blob).catch(()=>null);$("sndtip").textContent="مع الصوت تصير البطاقة فيديو، والصوت يكمل من بطاقة لأخرى.";
+  if(!buf||buf.duration<.3){alert("هذا الملف ليس فيه صوت يمكن فتحه، جرّب غيره");return}stopHear();snd={name:(name||"صوت").replace(/\.[^.]+$/,""),buf,vol:snd?snd.vol:100,mix:snd?snd.mix:true};showSnd();later()}
+$("snd").onchange=()=>{const f=$("snd").files[0];$("snd").value="";if(f)useSound(f,f.name)};
+const sounds=()=>new Promise((ok,no)=>{const r=indexedDB.open("studio-sounds",1);r.onupgradeneeded=()=>r.result.createObjectStore("sounds",{keyPath:"id",autoIncrement:true});r.onsuccess=()=>{const d=r.result,t=d.transaction("sounds").objectStore("sounds").getAll();t.onsuccess=()=>{ok(t.result.reverse());d.close()};t.onerror=()=>no(t.error)};r.onerror=()=>no(r.error)});
+$("mysnd").onclick=async()=>{let L=[];try{L=await sounds()}catch(e){}const R=$("sndrows");
+  R.replaceChildren(...(L.length?L.map(m=>{const b=document.createElement("button");b.type="button";b.textContent="🎵 "+(m.name||"صوت")+" ("+Math.round(m.dur||0)+" ث)";b.onclick=()=>{$("sndlist").close();useSound(new Blob([m.data],{type:m.mime||"audio/mp4"}),m.name)};return b}):[Object.assign(document.createElement("p"),{textContent:"لا توجد أصوات بعد. احفظ صوتًا من لسان الصوت بزر «احفظ في أصواتي»."})]));
+  $("sndlist").showModal()};
+$("sndclose").onclick=()=>$("sndlist").close();
+$("sndplay").onclick=()=>{if(hear)return stopHear();if(!snd)return;const A=new (window.AudioContext||window.webkitAudioContext)(),s=A.createBufferSource(),g=A.createGain();s.buffer=snd.buf;g.gain.value=snd.vol/100;s.connect(g).connect(A.destination);s.onended=()=>{if(hear===s)stopHear()};s.start();hear=s;$("sndplay").textContent="■ إيقاف"};
+$("sndvol").oninput=()=>{if(!snd)return;snd.vol=+$("sndvol").value;$("sndv").textContent=snd.vol+"%";movie=null;label()};
+document.querySelectorAll("[data-mix]").forEach(b=>b.onclick=()=>{if(!snd)return;snd.mix=b.dataset.mix==="1";showSnd();movie=null;label()});
+$("nosnd").onclick=()=>{if(filming)return;noSound();later()};
 // بطاقة فيديو واحدة: الجزء من start بطول len
-async function clip(layer,start,len,q,tell){let input;
+async function clip(layer,card,start,len,q,tell){let input;
   try{
     const {base,top}=layer,[X,Y,W,H,x,y,w,h]=base.box,OW=Math.round(1080*q),OH=Math.round(1920*q);
     const sheet=()=>{const k=document.createElement("canvas");k.width=OW;k.height=OH;return k};
     const k=sheet(),c=k.getContext("2d",{alpha:false,desynchronized:true}),u=sheet(),uc=u.getContext("2d");
-    c.imageSmoothingQuality=uc.imageSmoothingQuality="high";uc.drawImage(top,0,0,OW,OH);c.drawImage(base,0,0,OW,OH);c.drawImage(u,0,0);$("out").replaceChildren(k);
+    c.imageSmoothingQuality=uc.imageSmoothingQuality="high";uc.drawImage(top,0,0,OW,OH);c.drawImage(base,0,0,OW,OH);c.drawImage(u,0,0);stage(k);
     // لا يُعاد رسم شيء إلا مكان المقطع، وفوقه شريطا الظل والنص فقط
     const R=Math.round,x0=R(Math.max(X,x)*q),y0=R(Math.max(Y,y)*q),x1=R(Math.min(X+W,x+w)*q),y1=R(Math.min(Y+H,y+h)*q);
     const zone=async(a,b)=>{a=Math.max(y0,R(a*q));b=Math.min(y1,R(b*q));return b>a?{i:await createImageBitmap(u,x0,a,x1-x0,b-a),y:a}:null};
@@ -649,7 +697,7 @@ async function clip(layer,start,len,q,tell){let input;
     if(!vt||!await vt.canDecode())return null;
     const rate=q<1?5e6:8e6,codec=await MB.getFirstEncodableVideoCodec(["avc","vp9","vp8"],{width:OW,height:OH,bitrate:rate});
     if(!codec)throw new Error("المتصفح لا يقدر ينتج فيديو");
-    const full=await input.computeDuration();if(start+len>full+.05)return await loop(input,vt,at,layer,{k,c,zones,x0,y0,x1,y1,x,y,w,h,q,OW,OH},start,len,full,tell);
+    const full=await input.computeDuration();if(start+len>full+.05||snd)return await loop(input,vt,at,layer,{k,c,zones,x0,y0,x1,y1,x,y,w,h,q,OW,OH},card,start,len,full,tell);
     const end=Math.min(start+len,full),target=new MB.BufferTarget(),output=new MB.Output({format:new MB.Mp4OutputFormat({fastStart:"in-memory"}),target});
     let n=0;
     const job=await MB.Conversion.init({input,output,trim:{start,end},
@@ -678,7 +726,7 @@ async function filmLive(){
     const resumed=photo.ac.resume();v.muted=false;v.currentTime=0;const playing=v.play();
     await Promise.all([resumed,playing]);v.pause();v.currentTime=0;await new Promise(ok=>{v.onseeked=ok;setTimeout(ok,800)});
     try{wake=await navigator.wakeLock.request("screen")}catch(e){}
-    frame();$("out").replaceChildren(k);
+    frame();stage(k);
     const st=k.captureStream(30);photo.out.stream.getAudioTracks().forEach(t=>st.addTrack(t));
     const rec=new MediaRecorder(st,Object.assign({videoBitsPerSecond:8e6,audioBitsPerSecond:128e3},type?{mimeType:type}:{})),parts=[];
     rec.ondataavailable=e=>e.data.size&&parts.push(e.data);
@@ -693,20 +741,31 @@ async function filmLive(){
   catch(e){alert("لم يكتمل تجهيز الفيديو: "+(stop||e.message||e.name));filming=false;draw()}
   finally{cancelAnimationFrame(raf);document.removeEventListener("visibilitychange",hide);v.onended=null;v.pause();v.muted=true;filming=false;$("share").disabled=false;if(wake)wake.release().catch(()=>{});label()}}
 
-function reset(s){drop();album=[];pin=[];open=null;want=0;{const t=origin&&origin.image?{}:s&&s.stamp||{},o=origin&&origin.stamp||{};stamp={...STAMP,...known(lastStamp()),...(design?{}:{...known(o),...(t.own?known(t):{})})};stamp.own=!design&&!!t.own;if(o.strip)strip(stamp);stamp.on=design||("on" in t&&cid().endsWith("-pen")?!!t.on:sealOn(cid()))}showStamp();look={...LOOK,...(s&&s.look)};showLook();day=s&&s.text&&Number.isInteger(s.day)?s.day:new Date().getDay();
+function reset(s){drop();album=[];pin=[];noSound();open=null;want=0;{const t=origin&&origin.image?{}:s&&s.stamp||{},o=origin&&origin.stamp||{};stamp={...STAMP,...known(lastStamp()),...(design?{}:{...known(o),...(t.own?known(t):{})})};stamp.own=!design&&!!t.own;if(o.strip)strip(stamp);stamp.on=design||("on" in t&&cid().endsWith("-pen")?!!t.on:sealOn(cid()))}showStamp();look={...LOOK,...(s&&s.look)};showLook();day=s&&s.text&&Number.isInteger(s.day)?s.day:new Date().getDay();
   $("topic").value=s&&s.text?s.topic:TOPICS[day];for(const k of ["title","text","source"])$(k).value=s&&s.text?s[k]||"":"";showCut();
   if(origin&&origin.image&&Number.isInteger(origin.day))day=origin.day;own=(s&&s.tone)||bag.get("snap-cards")[cid()]||"";showTone();
   document.querySelector(`[name=day][value="${day}"]`).checked=true;draw()}
 // أثناء الكتابة: ينتظر توقفك قليلًا، ويرسم معاينة سريعة، ثم الجودة الكاملة بعد أن تتوقف
 let typedAt=0;for(const k of ["topic","title","text","source"])$(k).oninput=()=>{typedAt=Date.now();later(900)};
 $("vlen").onchange=$("vq").onchange=later;
+if(location.hash==="#seal")$("soundbox").hidden=true;
 $("clear").onclick=()=>{if(!filming&&confirm(origin?origin.image?"ترجع البطاقة كما كانت؟":"ترجع إلى النص الأصلي؟":"تمسح ما كتبته؟")){dirty=true;const d=bag.get("snap-cards");delete d[cid()];bag.set("snap-cards",d);const m=jget("snap-seal-cards")||{};delete m[cid()];jset("snap-seal-cards",m);reset(origin);scrollTo(0,0)}};
 $("share").onclick=async()=>{
   if(!$("text").value.trim()&&!photo&&!album.length&&!(origin&&origin.image)){$("text").focus();return}
-  if(photo&&photo.el&&!movie){if(!files.length){alert("انتظر ثانية حتى تكتمل المعاينة");return}return film()}
+  if((photo&&photo.el||snd)&&!movie){if(!files.length){alert("انتظر ثانية حتى تكتمل المعاينة");return}return film()}
   if(!files.length){alert("انتظر ثانية حتى تكتمل البطاقة");return}
-  if(navigator.canShare&&navigator.canShare({files}))try{await navigator.share({files})}catch(e){if(e.name!=="AbortError")alert("اضغط مطولاً على البطاقة واحفظها في الصور")}
-  else alert("اضغط مطولاً على البطاقة واحفظها في الصور")};
+  inOrder(files,"اضغط مطولاً على البطاقة واحفظها في الصور")};
+// المشاركة بالترتيب: الجوال يرسل الملفات المتعددة بترتيب غير مضمون، فتُشارك بطاقة بطاقة
+function inOrder(files,fail){const one=async f=>{if(!(navigator.canShare&&navigator.canShare({files:[f]}))){alert(fail);return false}try{await navigator.share({files:[f]});return true}catch(e){if(e.name==="NotAllowedError")alert("الملف جاهز، اضغط الرقم مرة ثانية");else if(e.name!=="AbortError")alert(fail);return false}};
+  if(files.length<2)return one(files[0]);const old=document.getElementById("inorder");if(old)old.remove();
+  const o=document.createElement("div"),p=document.createElement("p"),g=document.createElement("div"),x=document.createElement("button");o.id="inorder";o.setAttribute("role","dialog");o.setAttribute("aria-label","مشاركة البطاقات بالترتيب");
+  o.style.cssText="position:fixed;left:0;right:0;bottom:0;z-index:50;background:#1d2724;color:#fff;padding:16px 16px calc(16px + env(safe-area-inset-bottom,0px));border-radius:18px 18px 0 0;box-shadow:0 -8px 30px rgba(0,0,0,.5);font:16px/1.6 Alexandria,system-ui,sans-serif;max-height:70vh;overflow:auto;direction:rtl;text-align:right";
+  p.style.margin="0 0 12px";p.textContent="حتى تنزل بالترتيب، شاركها واحدة واحدة: اضغط 1 وانشرها، ثم ارجع واضغط 2، وهكذا.";
+  g.style.cssText="display:grid;grid-template-columns:repeat(auto-fill,minmax(60px,1fr));gap:8px;margin-bottom:12px";
+  const B=files.map((f,i)=>{const b=document.createElement("button");b.type="button";b.textContent=i+1;b.setAttribute("aria-label","شارك البطاقة "+(i+1));b.style.cssText="min-height:56px;border:0;border-radius:12px;font:800 20px Alexandria,system-ui,sans-serif;cursor:pointer";b.onclick=async()=>{if(await one(f)){b.dataset.done=1;b.textContent="✓"+(i+1);mark()}};return b});
+  const mark=()=>{const n=B.findIndex(b=>!b.dataset.done);B.forEach((b,i)=>{b.style.background=i===n?"#F2C14E":b.dataset.done?"rgba(255,255,255,.07)":"rgba(255,255,255,.16)";b.style.color=i===n?"#1c2230":"#fff"});if(n<0)p.textContent="تمت مشاركة كل البطاقات بالترتيب."};
+  x.type="button";x.textContent="إغلاق";x.style.cssText="width:100%;min-height:48px;border:2px solid rgba(255,255,255,.5);border-radius:12px;background:none;color:#fff;font:700 16px Alexandria,system-ui,sans-serif;cursor:pointer";x.onclick=()=>o.remove();
+  g.append(...B);o.append(p,g,x);document.body.append(o);mark();B[0].focus()}
 if(location.hash==="#seal"){design=true;KEY="";$("head").textContent=document.title="الختم";$("sealback").hidden=true;$("modebox").hidden=false;const stay=new Set(["head","modebox","stools","info","out"]);for(const e of document.body.children)if(!/SCRIPT|STYLE/.test(e.tagName)&&!stay.has(e.id))e.hidden=true;showMode()}
 else $("sealown").append($("stools"));
 let saved=null;try{saved=JSON.parse(localStorage.getItem(KEY))}catch(e){}
