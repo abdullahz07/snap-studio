@@ -622,7 +622,7 @@ def site(items, errors):
     wait = f"<p class=n>{html.escape(WAIT)}</p>" if WAIT else ""
     morning = json.dumps([f for _, f, _, data in items if not data])
     err = "".join(f"<p class=e>لم تُجهز بطاقة {t} اليوم: {html.escape(str(e))}</p>" for t, e in errors)
-    return f"""<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+    return f"""<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><meta name="made" content="{dt.datetime.now(dt.timezone.utc).isoformat(timespec='seconds')}"><meta name="cards" content="{len(items)}"><meta name="problems" content="{len(errors)}">
 <title>بطاقات اليوم</title><style>:root{{--c:{BG}}}body{{margin:0;background:color-mix(in srgb,var(--c) 50%,#000);color:#fff;font-family:system-ui,Tahoma,sans-serif;padding:24px 16px 60px;max-width:520px;margin:auto}}
 h1{{font-size:24px;margin:0 0 4px}}h2{{font-size:18px;margin:12px 0 10px;display:flex;justify-content:space-between;align-items:baseline}}small{{font-weight:400;font-size:15px;opacity:.85}}
 img{{display:block;margin:auto;max-width:100%;max-height:max(380px,calc(100dvh - 290px));border-radius:12px}}

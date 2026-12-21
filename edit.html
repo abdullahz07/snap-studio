@@ -37,6 +37,7 @@ input[type=range]{width:100%;accent-color:#fff;height:32px;display:block}
 .colors button{width:42px;height:42px;flex:none;margin:0;padding:0;border-radius:50%;border:2px solid rgba(255,255,255,.5)}
 .colors button[aria-pressed=true]{outline:3px solid #fff;outline-offset:3px}
 .colors input{width:56px;height:42px;padding:0;border:2px solid rgba(255,255,255,.5);border-radius:10px;background:none}
+#tpls{display:grid;gap:8px}#tpls .tp{display:grid;grid-template-columns:1fr auto;gap:8px}#tpls .tp button{margin:0;min-height:52px;text-align:right;padding:8px 14px;background:rgba(255,255,255,.14);color:#fff;border:0;border-radius:12px;font:700 16px Alexandria,Alx,system-ui;display:flex;align-items:center;gap:10px}#tpls .tp i{width:22px;height:22px;border-radius:50%;flex:none;border:2px solid rgba(255,255,255,.6)}#tpls .tp small{font-weight:400;font-size:13px;opacity:.8;margin-inline-start:auto}#tpls .tp .x{justify-content:center;width:52px;padding:0}
 .fit{display:grid;grid-template-columns:1fr 1fr;gap:8px}.fit button{font-size:16px;padding:11px 4px;margin-top:14px;background:rgba(255,255,255,.14)}.fit button[aria-pressed=true]{background:#fff;color:#222}
 [hidden]{display:none!important}
 #info{margin:22px 0 10px;font-size:15px}
@@ -54,6 +55,11 @@ input[type=range]{width:100%;accent-color:#fff;height:32px;display:block}
 </style>
 <a id="back" href="./" hidden>رجوع إلى بطاقات اليوم</a>
 <h1 id="head">اكتب موضوعك</h1>
+<fieldset id="tplbox"><legend>القوالب</legend><p style="margin:0 0 8px;font-size:15px;opacity:.9">احفظ شكل بطاقة أعجبك، وطبّقه على أي موضوع بضغطة: القسم واللون والخط والختم.</p>
+<div id="tpls"></div>
+<button type="button" id="tplnew" class="clear">+ احفظ شكل هذه البطاقة كقالب</button>
+<div id="tplform" hidden><label for="tplname">اسم القالب</label><input type="text" id="tplname" maxlength="30" placeholder="مثل: أخبار الصباح"><div class="fit"><button type="button" id="tplsave">احفظ</button><button type="button" id="tplno">إلغاء</button></div></div>
+</fieldset>
 <fieldset><legend>اليوم</legend><div class="days" id="days"></div></fieldset>
 <label for="topic">اسم القسم</label><input type="text" id="topic" maxlength="24">
 <label for="title">العنوان</label><input type="text" id="title" placeholder="عنوان قصير">
@@ -748,7 +754,23 @@ function reset(s){drop();album=[];pin=[];noSound();open=null;want=0;{const t=ori
 // أثناء الكتابة: ينتظر توقفك قليلًا، ويرسم معاينة سريعة، ثم الجودة الكاملة بعد أن تتوقف
 let typedAt=0;for(const k of ["topic","title","text","source"])$(k).oninput=()=>{typedAt=Date.now();later(900)};
 $("vlen").onchange=$("vq").onchange=later;
-if(location.hash==="#seal")$("soundbox").hidden=true;
+if(location.hash==="#seal")$("soundbox").hidden=$("tplbox").hidden=true;
+// القوالب: القسم واللون والتنسيق والختم، تُحفظ باسم وتُطبّق بضغطة
+const tpls=()=>{try{return JSON.parse(localStorage.getItem("snap-templates"))||[]}catch(e){return[]}},setTpls=L=>{try{localStorage.setItem("snap-templates",JSON.stringify(L));return true}catch(e){alert("لم يُحفظ القالب. أوقف التصفح الخاص");return false}};
+function showTpls(){const L=tpls();$("tplbox").hidden=location.hash==="#seal"||!!(origin&&origin.image);$("tpls").replaceChildren(...L.map((t,i)=>{const w=document.createElement("div"),a=document.createElement("button"),x=document.createElement("button"),dot=document.createElement("i"),n=document.createElement("span"),m=document.createElement("small");
+    w.className="tp";a.type=x.type="button";dot.style.background=t.tone;n.textContent=t.name;m.textContent=t.topic||"";a.append(dot,n,m);a.setAttribute("aria-label","طبّق قالب "+t.name);a.onclick=()=>useTpl(t);
+    x.className="x";x.textContent="✕";x.setAttribute("aria-label","احذف قالب "+t.name);x.onclick=()=>{if(!confirm("تحذف قالب «"+t.name+"»؟"))return;const N=tpls();N.splice(i,1);setTpls(N);showTpls()};w.append(a,x);return w}));
+  $("tplnew").textContent=L.length?"+ احفظ شكل هذه البطاقة كقالب جديد":"+ احفظ شكل هذه البطاقة كقالب"}
+function useTpl(t){if(filming)return;$("topic").value=t.topic||$("topic").value;
+  const w=wide;wide=false;setTone(t.tone||"");wide=w;showTone();
+  tune({...Object.fromEntries(TKEYS.map(k=>[k,LOOK[k]])),...(t.look||{})});
+  if(t.stamp)Object.assign(stamp,known(t.stamp)),stamp.own=true;setStamp({on:!!t.on});$("info").textContent="طُبّق قالب «"+t.name+"»"}
+$("tplnew").onclick=()=>{$("tplform").hidden=false;$("tplnew").hidden=true;$("tplname").value=$("topic").value.trim();$("tplname").focus()};
+$("tplno").onclick=()=>{$("tplform").hidden=true;$("tplnew").hidden=false};
+$("tplsave").onclick=()=>{const name=$("tplname").value.trim();if(!name){$("tplname").focus();return}const L=tpls().filter(t=>t.name!==name),{on,own,...st}=stamp;
+  L.push({name,topic:$("topic").value.trim(),tone:tone(),look:{ink:look.ink,shade:look.shade,...Object.fromEntries(TKEYS.map(k=>[k,look[k]]))},on:!!stamp.on,stamp:stamp.own?st:null});
+  if(setTpls(L)){$("tplform").hidden=true;$("tplnew").hidden=false;showTpls();$("info").textContent="حُفظ قالب «"+name+"»"}};
+addEventListener("storage",e=>{if(e.key==="snap-templates")showTpls()});showTpls();
 $("clear").onclick=()=>{if(!filming&&confirm(origin?origin.image?"ترجع البطاقة كما كانت؟":"ترجع إلى النص الأصلي؟":"تمسح ما كتبته؟")){dirty=true;const d=bag.get("snap-cards");delete d[cid()];bag.set("snap-cards",d);const m=jget("snap-seal-cards")||{};delete m[cid()];jset("snap-seal-cards",m);reset(origin);scrollTo(0,0)}};
 $("share").onclick=async()=>{
   if(!$("text").value.trim()&&!photo&&!album.length&&!(origin&&origin.image)){$("text").focus();return}
