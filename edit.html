@@ -258,23 +258,25 @@ function press(c,b){c.save();c.globalAlpha=1-stamp.fade/100;c.shadowColor="rgba(
 /*ENDKIT*/
 
 // تقسيم النص إلى أسطر متقاربة الطول
-function wrap(text,w,max){
+// قياس عرض الكلمات محفوظ، فلا يُقاس النص نفسه مرتين
+const MW=new Map(),mw=t=>{const k=m.font+"|"+t;let v=MW.get(k);if(v===undefined){if(MW.size>40000)MW.clear();v=m.measureText(t).width;MW.set(k,v)}return v};
+function wrap(text,w,max,fast){
   const one=lim=>{const L=[];
     for(const para of text.split(/\n+/)){let line="";
       for(let word of para.trim().split(/\s+/).filter(Boolean)){
         const t=line?line+" "+word:word;
-        if(m.measureText(t).width<=lim){line=t;continue}
+        if(mw(t)<=lim){line=t;continue}
         if(line)L.push(line);
         while(m.measureText(word).width>max){let k=word.length;while(k>1&&m.measureText(word.slice(0,k)).width>max)k--;L.push(word.slice(0,k));word=word.slice(k)}
         line=word}
       if(line)L.push(line)}
     return L};
-  m.font=w; let best=one(max),lo=max*.5,hi=max;
-  for(let i=0;i<9;i++){const mid=(lo+hi)/2,L=one(mid);if(L.length<=best.length&&L.every(x=>m.measureText(x).width<=max)){hi=mid;best=L}else lo=mid}
+  m.font=w; let best=one(max),lo=max*.5,hi=max;if(fast)return best;
+  for(let i=0;i<9;i++){const mid=(lo+hi)/2,L=one(mid);if(L.length<=best.length&&L.every(x=>mw(x)<=max)){hi=mid;best=L}else lo=mid}
   return best}
 
-function layout(text,fs,src,top){
-  const W=look.twidth||(photo?668:480),L=wrap(text,body(fs),W),S=src?wrap(src,font(500,27.2),W):[];
+function layout(text,fs,src,top,fast){
+  const W=look.twidth||(photo?668:480),L=wrap(text,body(fs),W,fast),S=src?wrap(src,font(500,27.2),W,fast):[];
   const lh=fs*(look.tlead?look.tlead/100:photo?1.6:1.78),h=L.length*lh+(S.length?(photo?8:60.8)+S.length*48.4:0);
   return {L,S,lh,fs,h,W,raw:text,ok:h<=(photo?(look.fit==="full"?430:640):1320-top)}}
 
@@ -282,16 +284,19 @@ function layout(text,fs,src,top){
 const MARK="[بطاقة جديدة]",segs=t=>t.split(/\s*\[بطاقة جديدة\]\s*/).map(x=>x.trim()).filter(Boolean);
 function split(text,src,top){
   const P=segs(text),n=P.length-1;if(n<0)return[layout("",40,"",top)];
-  for(const fs of look.tsize?[look.tsize]:n?[36,34,32,30]:photo?[38,34,32]:[40,36,32]){const A=P.map((t,i)=>layout(t,fs,i===n?src:"",top));if(A.every(a=>a.ok))return A}
+  for(const fs of look.tsize?[look.tsize]:n?[36,34,32,30]:photo?[38,34,32]:[40,36,32]){if(!P.every((t,i)=>layout(t,fs,i===n?src:"",top,true).ok))continue;return P.map((t,i)=>layout(t,fs,i===n?src:"",top))}
   return P.flatMap((t,i)=>flow(t,i===n?src:"",top,look.tsize||(n?32:36)))}
 function flow(text,src,top,fs){
-  const words=text.split(/(\s+)/),out=[];let cur="";
-  for(const w of words){
-    if(!cur&&!w.trim())continue;
-    if(layout(cur+w,fs,src,top).ok||!cur.trim()){cur+=w;continue}
-    const last=set=>Math.max(...[...set].map(c=>cur.lastIndexOf(c)))+1;
+  const words=text.split(/(\s+)/),out=[],fits=t=>layout(t,fs,src,top,true).ok;let cur="",i=0;
+  while(i<words.length){
+    const w=words[i];if(!cur&&!w.trim()){i++;continue}
+    if(!cur.trim()){cur+=w;i++;continue}
+    // أكبر عدد من الكلمات التالية يتسع في البطاقة، بالبحث الثنائي بدل كلمة كلمة
+    let lo=i,hi=words.length;while(lo<hi){const mid=(lo+hi+1)>>1;if(fits(cur+words.slice(i,mid).join("")))lo=mid;else hi=mid-1}
+    cur+=words.slice(i,lo).join("");i=lo;if(i>=words.length)break;
+    const v=words[i++],last=set=>Math.max(...[...set].map(c=>cur.lastIndexOf(c)))+1;
     let cut=last(".؟!\n");if(cut<cur.length*.6)cut=last("؛،");if(cut<cur.length*.6)cut=cur.length;
-    out.push(layout(cur.slice(0,cut).trim(),fs,"",top));cur=(cur.slice(cut)+w).trimStart()}
+    out.push(layout(cur.slice(0,cut).trim(),fs,"",top));cur=(cur.slice(cut)+v).trimStart()}
   if(cur.trim())out.push(layout(cur.trim(),fs,src,top));
   return out}
 
@@ -327,6 +332,7 @@ function paintPhoto(c,titleBottom,textTop,part,textEnd=1560){
 // إذا تأخر المتصفح في إخراج الصورة تُستخدم طريقة ثانية، فلا تعلق البطاقة على شكل قديم
 const shoot=(k,type,q)=>new Promise(ok=>{let d=false;const f=b=>{if(!d&&b){d=true;ok(b)}};k.toBlob(f,type,q);setTimeout(()=>{if(!d)fetch(k.toDataURL(type,q)).then(r=>r.blob()).then(f)},900)});
 async function draw(){
+  if(Date.now()-typedAt<800&&!filming){clearTimeout(timer);timer=setTimeout(draw,900);return}const quick=Date.now()-typedAt<2500;
   const id=++job;if(stamp.on)await tint();if(id!==job)return;if(origin&&origin.image)return drawImage(id);
   const v={topic:$("topic").value.trim(),title:$("title").value.trim(),text:$("text").value.trim(),source:$("source").value.trim()};
   if(dirty&&!design)try{localStorage.setItem(KEY,JSON.stringify({day,...v,text:$("text").value,look:{ink:look.ink,shade:look.shade,...Object.fromEntries(TKEYS.map(q=>[q,look[q]]))},stamp}))}catch(e){}
@@ -361,11 +367,11 @@ async function draw(){
     if(p.S.length){c.globalAlpha=.55;c.fillRect(al==="center"?492:al==="right"?X-96:X,y+30.4,96,3.2);c.globalAlpha=1;y+=60.8;c.font=font(500,27.2);for(const t of p.S){line(c,t,X,y,48.4);y+=48.4}}
     seal(k,p,part);return k};
   if(photo&&photo.el)layers=pages.length>1?null:{base:paint(pages[0],"base"),top:paint(pages[0],"top"),up:T.length?322+T.length*45+150:0,down:Math.min(1340,pages[0].L.length?at(pages[0])-170:1340)};if(layers&&stamp.on)layers.seal=[spot[1]-spot[2]*.03,spot[1]+spot[3]+spot[2]*.06];
-  for(const [i,p] of pages.entries()){photo=ph[i];const al=look.align||(photo?"right":"center");bx.push({L:p.L,fs:p.fs,lh:p.lh,h:p.h,y:at(p),al,X:al==="center"?540:photo?(al==="right"?968:112):540+(al==="right"?p.W/2:-p.W/2)});let k;try{k=paint(p)}finally{photo=one}made.push(await shoot(k,ph[i]?"image/jpeg":"image/png",.93))}
+  for(const [i,p] of pages.entries()){photo=ph[i];const al=look.align||(photo?"right":"center");bx.push({L:p.L,fs:p.fs,lh:p.lh,h:p.h,y:at(p),al,X:al==="center"?540:photo?(al==="right"?968:112):540+(al==="right"?p.W/2:-p.W/2)});let k;try{k=paint(p)}finally{photo=one}made.push(await shoot(k,ph[i]||quick?"image/jpeg":"image/png",quick?.85:.93));if(id!==job)return;await new Promise(r=>setTimeout(r,0));if(id!==job)return}
   if(id!==job)return;
   raws=pages.map(p=>p.raw);{let n=0;gaps=raws.map(q=>{const a=Math.max(n,v.text.indexOf(q,n)),g=v.text.slice(n,a);n=a+q.length;return g.includes("\n")?"\n":" "})}
   boxes=v.text?bx:[];
-  const full=want&&files&&made.length>want;want=0;deliver(made,bare,spot);showCut();showAlbum();
+  const full=want&&files&&made.length>want;want=0;deliver(made,bare,spot);showCut();showAlbum();if(quick&&!(photo&&photo.el)){clearTimeout(timer);timer=setTimeout(draw,2600)}
   $("info").textContent=photo&&photo.el?(files.length>1?"النص طويل على الفيديو، اختصره أو صغّر حجمه حتى تكفيه بطاقة واحدة":"هذه معاينة. اضغط تجهيز الفيديو ليتحرك المقطع"+(photo.el.duration>+$("vlen").value+.5?"، وسيؤخذ أول "+$("vlen").value+" ثانية منه":"")):full?"لم تتسع البطاقة لكل النص، فانتقل الباقي إلى بطاقة بعدها. صغّر الحجم لتتسع":files.length>1?`النص على ${files.length===2?"بطاقتين":files.length+" بطاقات"}. اضغط على أي كلمة في البطاقة لتنقلها إلى التالية أو السابقة`:boxes.length&&!design?"اضغط على النص في البطاقة لتنسيقه":"البطاقة"}
 // بطاقة جاهزة كصورة، مثل المصحف: لا يتغير فيها شيء، ويضاف الختم فقط
 async function drawImage(id){
@@ -605,7 +611,8 @@ function reset(s){drop();album=[];pin=[];open=null;want=0;{const t=origin&&origi
   $("topic").value=s&&s.text?s.topic:TOPICS[day];for(const k of ["title","text","source"])$(k).value=s&&s.text?s[k]||"":"";showCut();
   if(origin&&origin.image&&Number.isInteger(origin.day))day=origin.day;own=(s&&s.tone)||bag.get("snap-cards")[cid()]||"";showTone();
   document.querySelector(`[name=day][value="${day}"]`).checked=true;draw()}
-for(const k of ["topic","title","text","source"])$(k).oninput=later;
+// أثناء الكتابة: ينتظر توقفك قليلًا، ويرسم معاينة سريعة، ثم الجودة الكاملة بعد أن تتوقف
+let typedAt=0;for(const k of ["topic","title","text","source"])$(k).oninput=()=>{typedAt=Date.now();later(900)};
 $("vlen").onchange=$("vq").onchange=later;
 $("clear").onclick=()=>{if(!filming&&confirm(origin?origin.image?"ترجع البطاقة كما كانت؟":"ترجع إلى النص الأصلي؟":"تمسح ما كتبته؟")){dirty=true;const d=bag.get("snap-cards");delete d[cid()];bag.set("snap-cards",d);const m=jget("snap-seal-cards")||{};delete m[cid()];jset("snap-seal-cards",m);reset(origin);scrollTo(0,0)}};
 $("share").onclick=async()=>{
