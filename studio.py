@@ -574,7 +574,7 @@ const pics={};const pic=u=>pics[u]=pics[u]||new Promise((ok,no)=>{const i=new Im
 // الختم: تصميمك العام، أو ما غيّرته لهذه البطاقة وحدها. وعلى المصحف يبقى فوق الصفحة حتى لا يغطي الآيات
 function sealOf(s){const id=s.dataset.id;if(!sealOn(id))return null;const x={...STAMP,...known(lastStamp()),...("mushaf" in s.dataset?{spot:"tc",size:230,free:false}:{})};return "mushaf" in s.dataset?strip(x):x}
 let line=Promise.resolve();
-const skin=()=>{try{return localStorage.getItem("snap-skin")||""}catch(e){return""}};
+const skin=()=>"lantern";
 async function paint(s){const f=s.querySelector("[data-f]").dataset.f,img=s.querySelector("img"),L=skin()==="lantern"&&s.dataset.l,c=L?"L":toneOf(s).toLowerCase(),seal=sealOf(s),key=c+(seal?JSON.stringify(seal):"");if(s.tone===key)return;s.tone=key;F[f]=null;let k;
   try{if(L&&!seal)k=await(await fetch(L+"?v="+TODAY)).blob();
     else if(L){const i=await pic(L+"?v="+TODAY),v=document.createElement("canvas"),x=v.getContext("2d");v.width=1080;v.height=1920;await document.fonts.ready;if(s.tone!==key)return;x.drawImage(i,0,0,1080,1920);
@@ -585,7 +585,7 @@ async function paint(s){const f=s.querySelector("[data-f]").dataset.f,img=s.quer
       if(seal)await(line=line.catch(()=>{}).then(async()=>{stamp=seal;await tint();press(x,place(+s.dataset.under||260,0,"mushaf" in s.dataset))}));k=await new Promise(ok=>{let d=false;const g=z=>{if(!d&&z){d=true;ok(z)}};v.toBlob(g,"image/png");setTimeout(()=>{if(!d)fetch(v.toDataURL()).then(r=>r.blob()).then(g)},900)})}
     if(s.tone!==key)return;F[f]=new File([k],f,{type:"image/png"});if(s.u)URL.revokeObjectURL(s.u);s.u=URL.createObjectURL(k);img.src=s.u}
   catch(e){if(s.tone===key)s.tone=""}}
-function tones(){document.documentElement.style.setProperty("--c",dayTone()||BG);S.forEach(paint);const c=(all?dayTone()||BG:toneOf(S[at])).toLowerCase();$("free").value=c;
+function tones(){document.querySelectorAll("[data-skin]").forEach(x=>x.setAttribute("aria-pressed",x.dataset.skin===skin()));document.documentElement.style.setProperty("--c",dayTone()||BG);S.forEach(paint);const c=(all?dayTone()||BG:toneOf(S[at])).toLowerCase();$("free").value=c;
   seals();$("sw").querySelectorAll("button").forEach(x=>x.setAttribute("aria-pressed",x.dataset.c.toLowerCase()===c));document.querySelectorAll("[data-all]").forEach(x=>x.setAttribute("aria-pressed",x.dataset.all===(all?"1":"0")));
   const L=[1,3,5].map(i=>{const v=parseInt(c.slice(i,i+2),16)/255*.66;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4}),n=1.05/(.2126*L[0]+.7152*L[1]+.0722*L[2]+.05),m=S.filter(own).length;
   $("tip").textContent=n<4?"هذا اللون فاتح، والنص الأبيض فوقه صعب القراءة. اختر أغمق منه.":all&&m?"بطاقات لها لون خاص لا تتغير مع لون اليوم: "+m+".":""}
@@ -599,6 +599,7 @@ function choose(c){if(all){const d=box.get("snap-days");if(c)d[D]=c;else delete 
 TONES.forEach(([n,c])=>{const x=document.createElement("button");x.type="button";x.dataset.c=c;x.style.background=c;x.setAttribute("aria-label",n);x.onclick=()=>choose(c);$("sw").insertBefore(x,$("free"))});
 let wait;$("free").oninput=()=>{clearTimeout(wait);wait=setTimeout(()=>choose($("free").value),150)};$("plain").onclick=()=>choose("");
 document.querySelectorAll("[data-all]").forEach(x=>x.onclick=()=>{all=x.dataset.all==="1";tones()});
+document.querySelectorAll("[data-skin]").forEach(x=>x.onclick=()=>{try{localStorage.setItem("snap-skin",x.dataset.skin)}catch(e){}tones()});
 let calm;addEventListener("storage",e=>{if(/^snap-(days|cards|stamp|seal|seal-cards|skin)$/.test(e.key)){clearTimeout(calm);calm=setTimeout(tones,300)}});
 async function go(n){const files=n.map(k=>F[k]).filter(Boolean);if(files.length<n.length)return alert("انتظر ثانية حتى تكتمل الصور");
 inOrder(files,"اضغط مطولاً على الصورة واحفظها")}
@@ -625,7 +626,7 @@ def site(items, errors):
     def sec(n, t, f, when, data):
         # البطاقات الثابتة كالمصحف لا يُعدل نصها، ويضاف إليها الختم فقط
         stamp = {"id": f"{today}-{f.split('-')[0]}.png", "day": DAY, "image": f, "under": UNDER.get(f, 0), **({"stamp": {"spot": "tc", "size": 230, "free": False, "strip": True}} if t == "المصحف" else {})}
-        edit = f'<a href="edit.html#d={urllib.parse.quote(json.dumps(stamp, ensure_ascii=False))}">غيّر اللون</a>'
+        edit = ''  # تغيير اللون لا يناسب تصميم الفانوس
         if data:
             edit = f'<a href="edit.html#d={urllib.parse.quote(json.dumps({k: data.get(k, "") for k in ("id", "day", "topic", "title", "text", "source", "foot")}, ensure_ascii=False))}">تعديل</a>'
         note = ""
@@ -633,8 +634,8 @@ def site(items, errors):
             note += f'<p class="e">{html.escape(data["warn"])}</p>'
         if data and data.get("link", "").startswith("https://"):
             note += f'<p class="n">راجع الخبر قبل النشر: <a class="t" href="{html.escape(data["link"])}">{html.escape(data["original"])}</a></p>'
-        return (f'<section id="c{n}" role="tabpanel" data-id="{html.escape(data["id"] if data else stamp["id"])}" data-under="{UNDER.get(f, 0)}"{f' data-l="L-{f}"' if (OUT / ("L-" + f)).exists() else ""}{" data-mushaf" if t == "المصحف" else ""}><h2><span>{html.escape(t)}</span><small>{when}</small></h2><img src="{f}?v={today}" alt="{html.escape(t)}">'
-                f'<div class="row"><button data-f="{f}">مشاركة</button>{edit}</div><button type="button" class="seal"></button>{note}</section>')
+        return (f'<section id="c{n}" role="tabpanel" data-id="{html.escape(data["id"] if data else stamp["id"])}" data-under="{UNDER.get(f, 0)}"{f' data-l="{f}"'}{" data-mushaf" if t == "المصحف" else ""}><h2><span>{html.escape(t)}</span><small>{when}</small></h2><img src="{f}?v={today}" alt="{html.escape(t)}">'
+                f'<div class="row"{"" if edit else " style=grid-template-columns:1fr"}><button data-f="{f}">مشاركة</button>{edit}</div><button type="button" class="seal"></button>{note}</section>')
     cards = "".join(sec(n, *i) for n, i in enumerate(items))
     tabs = "".join(f'<button type="button" role="tab" aria-controls="c{n}">{html.escape(i[0])}</button>' for n, i in enumerate(items))
     wait = f"<p class=n>{html.escape(WAIT)}</p>" if WAIT else ""
@@ -653,7 +654,8 @@ a{{background:none;color:#fff}}.n{{margin-top:12px;font-size:15px;line-height:1.
 a.t{{display:inline;padding:0;border:0;font:inherit;font-weight:700;text-decoration:underline}}button.all{{width:100%;background:var(--c);border-color:var(--c);color:#fff;margin-top:18px}}</style>
 <h1>بطاقات {DAYS[DAY]}</h1><p>{today:%Y/%m/%d}، صفحة المصحف {PAGE}</p>{wait}{err}<nav role="tablist" aria-label="البطاقات">{tabs}</nav>{cards}<button class="all">مشاركة بطاقات الصباح</button>
 <details id="seals"><summary>الختم على البطاقات</summary><div class="two three" role="group" aria-label="أين يظهر الختم"><button type="button" data-mode="none">لا يظهر</button><button type="button" data-mode="today">بطاقات اليوم</button><button type="button" data-mode="always">كل الأيام</button></div><p id="sealtip"></p><div id="picks" role="group" aria-label="البطاقات التي عليها ختم"></div></details>
-<details id="tones"><summary>ألوان البطاقات</summary><div class="two" role="group" aria-label="على ماذا يطبق اللون"><button type="button" data-all="1">كل بطاقات {DAYS[DAY]}</button><button type="button" data-all="0">هذه البطاقة فقط</button></div>
+<div class="two" role="group" aria-label="تصميم البطاقات" id="skins" hidden><button type="button" data-skin="">التصميم الأساسي</button><button type="button" data-skin="lantern">تصميم الفانوس</button></div>
+<details id="tones" hidden><summary>ألوان البطاقات</summary><div class="two" role="group" aria-label="على ماذا يطبق اللون"><button type="button" data-all="1">كل بطاقات {DAYS[DAY]}</button><button type="button" data-all="0">هذه البطاقة فقط</button></div>
 <div class="sw" id="sw"><input type="color" id="free" aria-label="لون آخر"></div><button type="button" id="plain">اللون الأصلي</button><p id="tip" role="status"></p></details>
 <script>const SEALS={SEAL_LIST};{KIT}
 {SITE_JS.replace("@DAY@", str(DAY)).replace("@BG@", BG).replace("@TODAY@", str(today)).replace("@MORNING@", morning).replace("@TONES@", json.dumps(TONES, ensure_ascii=False))}</script></html>"""
@@ -680,23 +682,13 @@ if __name__ == "__main__":
                 return [...document.querySelectorAll('.box>*')].every(e=>{const r=e.getBoundingClientRect();return r.top>=b.top-1&&r.bottom<=b.bottom+1&&e.scrollWidth<=e.clientWidth+1})}""")
 
         def save(title, h, when, data=None):
-            load(h)
+            # تصميم واحد فقط: الفانوس
+            load(lantern(h))
             pg_.wait_for_timeout(300)
             png = pg_.screenshot()
             name = f"{len(items) + 1}-{hashlib.sha1(png).hexdigest()[:8]}.png"     # اسم جديد لكل صورة جديدة، حتى لا يعرض الجوال القديمة مكانها
             (OUT / name).write_bytes(png)
-
-            def shot(v):
-                load(v)
-                pg_.wait_for_timeout(150)
-                return pg_.screenshot()
-            under = pg_.evaluate("()=>{const t=document.querySelector('.tt');return t?Math.round(t.getBoundingClientRect().bottom):0}")
-            (OUT / name.replace(".png", ".webp")).write_bytes(layers(shot, h))
-            UNDER[name] = under
-            if (lh := lantern(h)):
-                load(lh)
-                pg_.wait_for_timeout(300)
-                (OUT / ("L-" + name)).write_bytes(pg_.screenshot())
+            UNDER[name] = pg_.evaluate("()=>{const t=document.querySelector('.tt');return t?Math.round(t.getBoundingClientRect().bottom):0}")
             items.append((title, name, when, data))
 
         for title, when, job in (("المصحف", "5:30 ص", lambda: [mushaf(PAGE)]), ("التفسير", "5:30 ص", lambda: tafsir_cards(PAGE, fits)),
