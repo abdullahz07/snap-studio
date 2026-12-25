@@ -265,7 +265,19 @@ def ayat_of(page_no):
 
 
 def clean_tafsir(t):
-    return t.split("[التفسير]")[-1].strip()
+    return t.split("[التفسير]")[-1].strip().replace("ذ ليلين", "ذليلين")     # خطأ طباعي في المصدر (البقرة 238)
+
+
+# آيات لا يكتمل معناها دون التي قبلها، فلا تُعرض وحدها. لإضافة آية اكتب رقم السورة ثم رقم الآية
+AYAH_SKIP = {(3, 46), (4, 96), (4, 165), (5, 42), (6, 87), (9, 21), (9, 87), (10, 30), (15, 20), (22, 24), (24, 15), (24, 25), (24, 37), (39, 56),
+             (50, 11), (59, 15), (59, 16), (68, 43), (70, 11), (70, 12), (70, 13), (70, 14), (76, 21), (80, 34), (80, 35), (80, 36), (101, 5)}
+AYAH_START = re.compile(r"^(إلا|أو|الذين|الذي|التي|أولئك|ذلك|ذلكم|تلك|كذلك|ثم|بل|بلى|كي|لكي|حتى|جزاء|خلدين|متكين|يوم|في|من|على|وعلى|وفي|ولهم|مثل|عن|كلا)( |$)|^(ف|ل)")
+
+
+def needs_previous(s, a, text):
+    """هل تبدأ الآية بما يربطها بالتي قبلها، مثل: إلا الذين تابوا"""
+    bare = re.sub("[^\u0621-\u064a ]", "", text.replace("ٱ", "ا").replace("ـ", "")).strip()
+    return a > 1 and ((s, a) in AYAH_SKIP or bool(AYAH_START.search(bare)))
 
 
 def tafsir_cards(page_no, fits):
@@ -274,12 +286,33 @@ def tafsir_cards(page_no, fits):
     title = lambda s, a, name: f"سورة {name}، الآية {a}"
     verse = lambda g, fs: f'<div class="ay" style="font-size:{fs}px">' + "".join(f"<span>{c}</span>" for c in g) + "</div>"
     src = P("المصدر: التفسير الميسر", 32, 18, 500)
-    found = []
+    verses = {(x["id"], v["id"]): v["text"] for x in json.loads((NM / "quran-json/dist/quran.json").read_text(encoding="utf8")) for v in x["verses"]}
+    seen = {}
+
+    def tafsir(s, a):
+        if (s, a) not in verses:
+            return None
+        if (s, a) not in seen:
+            seen[s, a] = clean_tafsir(json.loads(get(TAFSIR % (s, a)))["text"])
+        return seen[s, a]
+
+    ranked = []
     for s, a, name, g in ayat_of(page_no):
-        t = clean_tafsir(json.loads(get(TAFSIR % (s, a)))["text"])
+        t = tafsir(s, a)
         if t and "\n" not in t and not re.search("[﴿ٱۡ]", t):
-            found.append((s, a, name, g, t))
+            shared = t in (tafsir(s, a - 1), tafsir(s, a + 1))     # تفسير واحد لعدة آيات
+            ranked.append((shared * 2 + needs_previous(s, a, verses[s, a]), (s, a, name, g, t)))
+    best = min(k for k, _ in ranked)      # الأفضل آية تامة وتفسيرها لها وحدها، وإن لم توجد في الصفحة فالأقرب إليها
+    found = [v for k, v in ranked if k == best]
     found.sort(key=lambda v: (len(v[4]) > 260, abs(len(v[4]) - 200)))
+    if best >= 2:                         # صفحات قليلة كل تفاسيرها مشتركة: نكتب للقارئ الآيات التي يشملها التفسير
+        s, a, name, g, t = found[0]
+        found, lo, hi = found[:1], a, a
+        while tafsir(s, lo - 1) == t:
+            lo -= 1
+        while tafsir(s, hi + 1) == t:
+            hi += 1
+        src = P(f"المصدر: التفسير الميسر، وهو للآيات من {lo} إلى {hi}", 32, 18, 500)
     for s, a, name, g, t in found:
         h = card("تفسير آية", title(s, a, name), verse(g, 80) + BAR + P(t, 40, 24) + src, extra)
         if fits(h):
