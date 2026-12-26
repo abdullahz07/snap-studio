@@ -347,6 +347,55 @@ def hadith(fits):
     raise ValueError("الحديث أطول من البطاقة")
 
 
+def asbab_index(rows):
+    """دور اليوم: السطر الذي بعد آخر سطر مسجل في السجل، وإعادة التشغيل في اليوم نفسه لا تقفز سطراً"""
+    seen = re.findall(r"^(\S+) .*سبب نزول (\d+:\d+)", (HERE / "log.txt").read_text(encoding="utf8") if (HERE / "log.txt").exists() else "", re.M)
+    keys = [x.split("|")[0].strip() for x in rows]
+    if not seen or seen[-1][1] not in keys:
+        return 0
+    return (keys.index(seen[-1][1]) + (seen[-1][0] != str(today))) % len(rows)
+
+
+def asbab(fits):
+    """سبب نزول آية من asbab.txt بترتيب المصحف. الرواية الطويلة تكمل في بطاقة ثانية ولا يُحذف منها شيء"""
+    rows = [x for x in (HERE / "asbab.txt").read_text(encoding="utf8").splitlines() if x.strip()]
+    key, who, text, src = [x.strip() for x in rows[asbab_index(rows)].split("|")]
+    s, a = map(int, key.split(":"))
+    name = next(x["name"] for x in json.loads((NM / "quran-json/dist/quran.json").read_text(encoding="utf8")) if x["id"] == s)
+    parts, inside = [], False              # مواضع يصح أن تنتهي عندها البطاقة: بعد علامة ترقيم وخارج نص الآية
+    for w in text.split():
+        inside = (inside or "﴿" in w) and "﴾" not in w
+        if parts and not parts[-1][1]:
+            parts[-1][0] += " " + w
+        else:
+            parts.append([w, False])
+        parts[-1][1] = not inside and w[-1] in "،.؟»﴾"
+    parts = [p for p, _ in parts]
+
+    def page(t, i, n, fs):
+        head = P(f"عن {who}:", 38, 0, 700) if i == 0 else P("تتمة الرواية", 34, 0, 700)
+        foot = P(src, 34, 26, 500) if i == n - 1 else P("يتبع في البطاقة التالية", 32, 26, 500)
+        return card("أسباب النزول", f"سورة {html.escape(name)}، الآية {a}", head + f'<div class="hd8" style="font-size:{fs}px">{html.escape(t)}</div>' + BAR + foot)
+
+    for n in range(1, 7):
+        size = sum(map(len, parts)) / n
+        ends = [sum(map(len, parts[:k + 1])) for k in range(len(parts))]
+        cuts = [0]                         # تقسيم متقارب الطول، والأفضل أن تنتهي البطاقة عند نهاية جملة
+        for i in range(1, n):
+            free = range(cuts[-1], len(parts) - 1)
+            if not free:
+                break
+            cuts.append(1 + min(free, key=lambda k: abs(ends[k] - i * size) + (0 if parts[k][-1] in ".؟»" else size / 3)))
+        if len(cuts) < n:
+            continue
+        pages = [" ".join(parts[x:y]) for x, y in zip(cuts, cuts[1:] + [len(parts)])]
+        for fs in (84, 74, 66, 60, 54):
+            cards = [page(t.strip(), i, n, fs) for i, t in enumerate(pages)]
+            if all(fits(h) for h in cards):
+                return cards, key
+    raise ValueError("الرواية أطول من البطاقات")
+
+
 def row(name, cols):
     """سطر اليوم من ملف المحتوى، وبعد آخر سطر يبدأ من أوله"""
     rows = [x for x in (HERE / name).read_text(encoding="utf8").splitlines() if x.strip()]
@@ -700,7 +749,7 @@ FONTS = fonts()
 
 if __name__ == "__main__":
     OUT.mkdir(exist_ok=True)
-    items, errors, note = [], [], ""
+    items, errors, note, sabab = [], [], "", ""
     with sync_playwright() as pw:
         br = pw.chromium.launch()
         pg_ = br.new_page(viewport={"width": 1080, "height": 1920})
@@ -725,11 +774,15 @@ if __name__ == "__main__":
             items.append((title, name, when, data))
 
         for title, when, job in (("المصحف", "5:30 ص", lambda: [mushaf(PAGE)]), ("التفسير", "5:30 ص", lambda: tafsir_cards(PAGE, fits)),
-                                 ("الحديث", "5:30 ص", lambda: [hadith(fits)]), ("الطقس", "7:00 ص", lambda: [weather()])):
+                                 ("أسباب النزول", "5:30 ص", lambda: asbab(fits)), ("الحديث", "5:30 ص", lambda: [hadith(fits)]), ("الطقس", "7:00 ص", lambda: [weather()])):
             try:
                 r = job()
                 if isinstance(r, tuple):
-                    r, note = r
+                    r, k = r
+                    if title == "التفسير":
+                        note = k
+                    else:
+                        sabab = k
                 for i, h in enumerate(r, 1):
                     save(title + (f" {i}" if len(r) > 1 else ""), h, when)
             except Exception as e:
@@ -766,5 +819,5 @@ if __name__ == "__main__":
         (OUT / f"seal-{k}.webp").write_bytes(base64.b64decode(v["src"].split(",")[1]))
     (OUT / "index.html").write_text(site(items, errors), encoding="utf8")
     with open(HERE / "log.txt", "a", encoding="utf8") as f:
-        f.write(f"{today} | صفحة {PAGE} | آية {note} | بطاقات {len(items)}{' | أخطاء ' + str(len(errors)) if errors else ''}\n")
+        f.write(f"{today} | صفحة {PAGE} | آية {note}{' | سبب نزول ' + sabab if sabab else ''} | بطاقات {len(items)}{' | أخطاء ' + str(len(errors)) if errors else ''}\n")
     print("تم:", len(items), "بطاقات، صفحة", PAGE)
