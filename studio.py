@@ -317,10 +317,17 @@ def tafsir_cards(page_no, fits):
         h = card("تفسير آية", title(s, a, name), verse(g, 80) + BAR + P(t, 40, 24) + src, extra)
         if fits(h):
             return [h], f"{s}:{a}"
-    s, a, name, g, t = min(found, key=lambda v: len(v[3]) * 8 + len(v[4]))
+    found.sort(key=lambda v: len(v[3]) * 8 + len(v[4]))
+    wide = lambda t, fs: P(t, fs, 24).replace('style="', 'style="width:1000px;margin-right:-200px;margin-left:-200px;', 1)
+    for fs, ts in ((80, 40), (72, 40), (64, 38), (58, 36), (52, 34)):     # لا تكفي المساحة: نوسّع سطر التفسير ثم نصغّر الخط قليلاً، حتى تبقى الآية مع تفسيرها
+        for s, a, name, g, t in found:
+            h = card("تفسير آية", title(s, a, name), verse(g, fs) + BAR + wide(t, ts) + src, extra)
+            if fits(h):
+                return [h], f"{s}:{a}"
+    s, a, name, g, t = found[0]
     cards = []
     for fs in (80, 72, 64, 56, 50, 44):
-        h = card("تفسير آية", title(s, a, name), verse(g, fs), extra)
+        h = card("تفسير آية", title(s, a, name), verse(g, fs) + BAR + P("التفسير في البطاقة التالية", 32, 24, 500), extra)
         if fits(h):
             break
     cards.append(h)
